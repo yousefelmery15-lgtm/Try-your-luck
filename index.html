@@ -1,0 +1,3396 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>جرب حظك قبل الامتحان 🙂</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+<style>
+:root {
+  --bg: #f3f6fc;
+  --surface: #ffffff;
+  --surface-alt: #fafcff;
+  --text: #172554;
+  --text-strong: #0f172a;
+  --muted: #64748b;
+  --border: #e2e8f0;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-soft: #eff6ff;
+  --primary-text: #1d4ed8;
+  --heading: #1e40af;
+  --sub-heading: #1e3a8a;
+  --shadow: 0 3px 12px #0000000a;
+}
+
+body.dark {
+  --bg: #0b1120;
+  --surface: #111827;
+  --surface-alt: #162033;
+  --text: #e2e8f0;
+  --text-strong: #f8fafc;
+  --muted: #94a3b8;
+  --border: #263349;
+  --primary: #3b82f6;
+  --primary-hover: #2563eb;
+  --primary-soft: #172554;
+  --primary-text: #93c5fd;
+  --heading: #93c5fd;
+  --sub-heading: #bfdbfe;
+  --shadow: 0 4px 16px #00000040;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: 'Cairo', Tahoma, Arial, sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  transition: background-color .2s, color .2s;
+}
+
+header {
+  background: linear-gradient(135deg,#123b80,#2563eb);
+  color: white;
+  padding: 25px 18px;
+  border-radius: 0 0 25px 25px;
+  box-shadow: 0 5px 18px #0002;
+}
+
+.header-content {
+  max-width: 900px;
+  margin: auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  flex-wrap: wrap;
+}
+
+header h1 {
+  font-size: 25px;
+  margin-bottom: 6px;
+}
+
+header p {
+  font-size: 14px;
+  opacity: .92;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.home-btn {
+  background: rgba(255,255,255,0.16);
+  border: 1px solid rgba(255,255,255,0.35);
+  color: white;
+  padding: 8px 14px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  width: auto;
+}
+
+.home-btn:hover {
+  background: rgba(255,255,255,0.26);
+}
+
+.admin-tag {
+  background: rgba(34,197,94,0.22);
+  border: 1px solid rgba(134,239,172,0.55);
+  color: #dcfce7;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sync-pill {
+  background: rgba(255,255,255,0.14);
+  border: 1px solid rgba(255,255,255,0.28);
+  color: #f8fafc;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.container {
+  max-width: 900px;
+  margin: 25px auto;
+  padding: 0 15px;
+}
+
+.welcome {
+  background: var(--surface);
+  padding: 22px;
+  border-radius: 18px;
+  margin-bottom: 22px;
+  box-shadow: var(--shadow);
+}
+
+.welcome h2 {
+  margin-bottom: 10px;
+  color: var(--primary-text);
+}
+
+.welcome p {
+  color: var(--muted);
+  line-height: 1.8;
+  font-size: 14px;
+}
+
+.section-title {
+  font-size: 19px;
+  margin: 25px 0 15px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.vertical-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(220px,1fr));
+  gap: 15px;
+}
+
+.card {
+  background: var(--surface);
+  border-radius: 18px;
+  padding: 20px;
+  box-shadow: var(--shadow);
+  transition: .2s;
+  display: flex;
+  flex-direction: column;
+}
+
+.subject-row-card {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.subject-row-info {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+}
+
+.subject-row-action {
+  min-width: 150px;
+}
+
+.card:hover {
+  transform: translateY(-3px);
+}
+
+.card .emoji {
+  font-size: 32px;
+  margin-bottom: 12px;
+}
+
+.subject-row-card .emoji {
+  margin-bottom: 0;
+  font-size: 34px;
+}
+
+.card h3 {
+  margin-bottom: 6px;
+  color: var(--heading);
+}
+
+.card p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.7;
+  margin-bottom: 15px;
+}
+
+.subject-row-card p {
+  margin-bottom: 4px;
+}
+
+button {
+  border: none;
+  background: var(--primary);
+  color: white;
+  padding: 12px 18px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  width: 100%;
+  transition: .15s;
+}
+
+button:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.card:not(.subject-row-card) button {
+  margin-top: auto;
+}
+
+.btn-secondary {
+  background: #e2e8f0;
+  color: #1e293b;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: #cbd5e1;
+}
+
+body.dark .btn-secondary {
+  background: #263349;
+  color: #e2e8f0;
+}
+
+body.dark .btn-secondary:hover:not(:disabled) {
+  background: #334155;
+}
+
+.btn-success {
+  background: #16a34a;
+}
+
+.btn-success:hover:not(:disabled) {
+  background: #15803d;
+}
+
+.btn-danger-outline {
+  background: transparent;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background: #fef2f2;
+}
+
+body.dark .btn-danger-outline {
+  color: #fca5a5;
+  border-color: #7f1d1d;
+}
+
+body.dark .btn-danger-outline:hover:not(:disabled) {
+  background: #450a0a;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.stat {
+  background: var(--surface);
+  padding: 18px 8px;
+  text-align: center;
+  border-radius: 15px;
+  box-shadow: var(--shadow);
+}
+
+.stat strong {
+  display: block;
+  font-size: 23px;
+  color: var(--primary);
+  margin-bottom: 5px;
+}
+
+.stat span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.panel {
+  background: var(--surface);
+  border-radius: 18px;
+  padding: 22px;
+  box-shadow: var(--shadow);
+  margin-bottom: 20px;
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.badge {
+  display: inline-block;
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.badge-warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.badge-ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.shuffle-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.shuffle-options label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.progress-wrap {
+  margin-bottom: 14px;
+}
+
+.progress-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.progress-track {
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+body.dark .progress-track {
+  background: #263349;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--primary);
+  border-radius: 999px;
+  transition: width .25s ease;
+}
+
+.q-navigator {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.q-dot {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  background: #e2e8f0;
+  color: #1e293b;
+}
+
+body.dark .q-dot {
+  background: #263349;
+  color: #e2e8f0;
+}
+
+.q-dot.answered {
+  background: #dcfce7;
+  color: #166534;
+}
+
+body.dark .q-dot.answered {
+  background: #14532d;
+  color: #bbf7d0;
+}
+
+.q-dot.current {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.question-box {
+  margin-bottom: 18px;
+}
+
+.question-text {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.7;
+  margin-bottom: 14px;
+  color: var(--text-strong);
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.option-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1.5px solid #dbeafe;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: .15s;
+}
+
+body.dark .option-label {
+  border-color: #263349;
+}
+
+.option-label:hover {
+  background: var(--surface-alt);
+  border-color: #93c5fd;
+}
+
+.option-label.selected {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  font-weight: 700;
+}
+
+.option-label input {
+  accent-color: var(--primary);
+  width: 17px;
+  height: 17px;
+}
+
+.nav-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+
+.nav-actions button {
+  width: auto;
+  flex: 1;
+  min-width: 140px;
+}
+
+.filters {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+select, input[type="search"], input[type="text"], textarea {
+  padding: 10px 14px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  font-size: 14px;
+  background: var(--surface);
+  color: var(--text);
+  width: 100%;
+}
+
+body.dark select,
+body.dark input[type="search"],
+body.dark input[type="text"],
+body.dark textarea {
+  border-color: #334155;
+}
+
+textarea {
+  min-height: 120px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+input[type="search"] {
+  flex: 1;
+  min-width: 200px;
+  width: auto;
+}
+
+select {
+  width: auto;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.field {
+  margin-bottom: 12px;
+}
+
+.field label {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 6px;
+  color: var(--sub-heading);
+}
+
+.upload-box {
+  border: 2px dashed #93c5fd;
+  background: var(--surface-alt);
+  border-radius: 14px;
+  padding: 18px;
+  text-align: center;
+  margin-bottom: 14px;
+}
+
+.status-box {
+  background: var(--primary-soft);
+  border: 1px solid #bfdbfe;
+  color: var(--heading);
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  margin-bottom: 14px;
+  font-weight: 700;
+}
+
+body.dark .status-box {
+  border-color: #1e3a8a;
+}
+
+.draft-card {
+  border: 1px solid #cbd5e1;
+  background: var(--surface-alt);
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+
+body.dark .draft-card {
+  border-color: #334155;
+}
+
+.exam-list-item {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 12px;
+  background: var(--surface-alt);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bank-item {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 12px;
+  background: var(--surface-alt);
+}
+
+.bank-q {
+  font-weight: 700;
+  margin: 8px 0 10px;
+  line-height: 1.6;
+  color: var(--text-strong);
+}
+
+.bank-opts {
+  list-style: none;
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.bank-opts li {
+  padding: 3px 0;
+}
+
+.answer-box {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  margin-top: 8px;
+}
+
+body.dark .answer-box {
+  background: #052e16;
+  border-color: #166534;
+  color: #bbf7d0;
+}
+
+.review-card {
+  border-radius: 14px;
+  padding: 15px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+}
+
+.review-card.correct {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #0f172a;
+}
+
+.review-card.wrong {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #0f172a;
+}
+
+body.dark .review-card.correct {
+  background: #052e16;
+  border-color: #166534;
+  color: #f8fafc;
+}
+
+body.dark .review-card.wrong {
+  background: #450a0a;
+  border-color: #991b1b;
+  color: #f8fafc;
+}
+
+.result-summary {
+  text-align: center;
+  padding: 15px 10px 22px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 18px;
+}
+
+.score-big {
+  font-size: 36px;
+  font-weight: 800;
+  color: var(--primary);
+  margin: 8px 0;
+}
+
+.history-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-bottom: 10px;
+  background: var(--surface-alt);
+}
+
+.empty-msg {
+  text-align: center;
+  color: var(--muted);
+  padding: 25px 10px;
+  font-size: 14px;
+}
+
+.pulse-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #f59e0b;
+  margin-left: 6px;
+}
+
+footer {
+  text-align: center;
+  padding: 25px 10px;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 30px;
+}
+
+@media(max-width:600px) {
+  .subject-row-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .subject-row-action {
+    width: 100%;
+  }
+}
+
+@media(max-width:450px) {
+  header h1 {
+    font-size: 21px;
+  }
+
+  .stats {
+    gap: 7px;
+  }
+
+  .stat {
+    padding: 14px 4px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="header-content">
+    <div>
+      <h1>جرب حظك قبل الامتحان 🙂</h1>
+      <p>اختبر معلوماتك واستعد لامتحاناتك بكل سهولة — بدون وقت ولا ضغط</p>
+    </div>
+    <div class="header-actions" id="headerActions" style="display:none;">
+      <span class="sync-pill" id="syncStatus">سحابي</span>
+      <span class="admin-tag" id="adminBadge" style="display:none;">وضع الإدارة (يوسف)</span>
+      <button class="home-btn" id="themeBtn" onclick="toggleDarkMode()">الوضع الليلي</button>
+      <button class="home-btn" onclick="openNameScreen()">تغيير الاسم</button>
+      <button class="home-btn" id="homeBtn" style="display:none;" onclick="showHome()">الرئيسية</button>
+    </div>
+  </div>
+</header>
+
+<main class="container" id="app"></main>
+
+<footer>
+  جرب حظك قبل الامتحان 🙂<br>
+  بالتوفيق والنجاح دائماً
+</footer>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+if (window.pdfjsLib) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+}
+
+const ADMIN_ALIASES = [
+  "يوسف السيد الميرى",
+  "يوسف السيد الميري",
+  "يوسف الميرى",
+  "يوسف الميري",
+  "يوسف السيد",
+  "yousef elmiry",
+  "yousef elsayed"
+];
+
+const firebaseConfig = {
+  apiKey: "AIzaSyD04XayVPqQBBa7Q1psJlBkp-7Loa_SVJI",
+  authDomain: "try-luck-exam.firebaseapp.com",
+  projectId: "try-luck-exam",
+  storageBucket: "try-luck-exam.firebasestorage.app",
+  messagingSenderId: "916226423092",
+  appId: "1:916226423092:web:949758ca918383b89acd61",
+  measurementId: "G-MXEH4TWKBW"
+};
+
+const appFb = initializeApp(firebaseConfig);
+const db = getFirestore(appFb);
+const catalogDocRef = doc(db, "platform", "catalog_v2");
+
+const BASE_SUBJECTS = [
+  {
+    id: "teaching",
+    emoji: "📖",
+    title: "مهنة التعليم",
+    desc: "اختبر معلوماتك في مادة مهنة التعليم.",
+    exams: [
+      {
+        id: "teach-1",
+        title: "اختبار تجريبي شامل — مهنة التعليم",
+        questions: [
+          {
+            type: "mcq",
+            q: "أي مما يلي يُعد من أبرز أدوار المعلم في الفصول الدراسية الحديثة؟",
+            options: [
+              "تلقين المعلومات وحفظها فقط",
+              "تيسير التعلم وتوجيه الطلاب وتشجيع التفكير النقدي",
+              "الاكتفاء بتصحيح الواجبات الورقية",
+              "تقليل مشاركة الطلاب داخل الحصة"
+            ],
+            answer: 1,
+            note: "المعلم الحديث ميسّر وموجّه لعملية التعلم وليس مجرد ناقل للمعلومة."
+          },
+          {
+            type: "tf",
+            q: "التقويم التكويني (البنائي) يهدف إلى متابعة تقدم الطالب أثناء عملية التعلم وتحسينها.",
+            options: ["صح", "خطأ"],
+            answer: 0,
+            note: "التقويم التكويني يحدث أثناء سير العملية التعليمية لتقديم تغذية راجعة فورية."
+          },
+          {
+            type: "mcq",
+            q: "مراعاة الفروق الفردية بين الطلاب تعني:",
+            options: [
+              "تقديم نفس النشاط بنفس المستوى للجميع",
+              "تجاهل الطلاب المتفوقين والتركيز على المتعثرين فقط",
+              "تنويع الأنشطة وطرق التدريس لتناسب قدرات وأنماط تعلم مختلفة",
+              "تأجيل شرح المنهج حتى نهاية الفصل"
+            ],
+            answer: 2,
+            note: "الفروق الفردية تتطلب تنويع الاستراتيجيات والأنشطة لتلبية احتياجات الجميع."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: "psychology",
+    emoji: "🧠",
+    title: "علم النفس",
+    desc: "راجع معلوماتك وحل الأسئلة التدريبية.",
+    exams: [
+      {
+        id: "psych-1",
+        title: "اختبار تجريبي — أساسيات علم النفس",
+        questions: [
+          {
+            type: "mcq",
+            q: "ما المقصود بـ «الانتباه» في علم النفس المعرفي؟",
+            options: [
+              "تخزين المعلومات في الذاكرة طويلة المدى",
+              "تركيز الشعور والوعي على مثير معين دون غيره",
+              "استرجاع الخبرات السابقة تلقائيًا",
+              "الاستجابة الانفعالية السريعة للمواقف"
+            ],
+            answer: 1,
+            note: "الانتباه هو تركيز الوعي والنشاط الذهني على مثير محدد."
+          },
+          {
+            type: "tf",
+            q: "الذاكرة قصيرة المدى تستطيع الاحتفاظ بكمية غير محدودة من المعلومات لسنوات طويلة.",
+            options: ["صح", "خطأ"],
+            answer: 1,
+            note: "الذاكرة قصيرة المدى محدودة السعة والمدة، بينما الذاكرة طويلة المدى هي الأوسع والأطول بقاءً."
+          },
+          {
+            type: "mcq",
+            q: "الدافعية الداخلية تعود أساسًا إلى:",
+            options: [
+              "الرغبة في الحصول على مكافأة مادية",
+              "الخوف من العقاب أو اللوم",
+              "الاهتمام الشخصي والشعور بالمتعة أو الإنجاز الذاتي",
+              "إرضاء الآخرين فقط"
+            ],
+            answer: 2,
+            note: "الدافعية الداخلية تنبع من داخل الفرد كالفضول وحب الاستطلاع وتحقيق الذات."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: "behavior",
+    emoji: "🎓",
+    title: "استراتيجيات تعديل السلوك",
+    desc: "تدرب على أسئلة المادة واستعد للامتحان.",
+    exams: [
+      {
+        id: "behav-1",
+        title: "اختبار تجريبي — تعديل السلوك",
+        questions: [
+          {
+            type: "mcq",
+            q: "التعزيز الإيجابي يعني:",
+            options: [
+              "إزالة مثير غير محبب بعد السلوك",
+              "إضافة مثير محبب عقب السلوك مما يزيد احتمال تكراره مستقبلاً",
+              "تجاهل السلوك تمامًا حتى يختفي",
+              "تقديم عقاب لفظي فور حدوث السلوك"
+            ],
+            answer: 1,
+            note: "التعزيز الإيجابي يضيف شيئًا مرغوبًا بعد السلوك لزيادة حدوثه."
+          },
+          {
+            type: "tf",
+            q: "«الانطفاء» يعني التوقف عن تقديم المعزز الذي كان يحافظ على السلوك، مما يؤدي إلى إضعافه تدريجيًا.",
+            options: ["صح", "خطأ"],
+            answer: 0,
+            note: "الانطفاء يعتمد على حجب المعزز عن سلوك سبق تعزيزه."
+          },
+          {
+            type: "mcq",
+            q: "أي إجراء يُعد الأقرب إلى «التعزيز السلبي»؟",
+            options: [
+              "إعطاء طالب نجمة تقدير لحله الواجب",
+              "إعفاء طالب من مهمة إضافية مزعجة بعد التزامه المستمر",
+              "حرمان طالب من اللعب بسبب مخالفة القواعد",
+              "إعادة صياغة السؤال للطالب"
+            ],
+            answer: 1,
+            note: "التعزيز السلبي يتضمن إزالة أمر غير مرغوب فيه لزيادة السلوك المرغوب."
+          }
+        ]
+      }
+    ]
+  }
+];
+
+const USER_NAME_KEY = "try_luck_user_name_v2";
+const DEVICE_ID_KEY = "try_luck_device_id_v1";
+const SESSION_REQ_KEY = "try_luck_session_req_v1";
+const RESULTS_KEY = "try_luck_exam_results_v1";
+const CATALOG_CACHE_KEY = "try_luck_catalog_cache_v2";
+const THEME_KEY = "try_luck_theme_v1";
+const OWNER_PINNED_KEY = "try_luck_owner_pinned_v1";
+
+function normalizeName(name) {
+  return String(name || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/\s+/g, " ");
+}
+
+function isOwnerName(name) {
+  const norm = normalizeName(name);
+  if (!norm) return false;
+  return ADMIN_ALIASES.some(alias => {
+    const a = normalizeName(alias);
+    return norm === a || norm.startsWith(a);
+  });
+}
+
+function getDeviceId() {
+  let id = "";
+  try {
+    id = localStorage.getItem(DEVICE_ID_KEY) || "";
+    if (!id) {
+      id = "dev_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now();
+      localStorage.setItem(DEVICE_ID_KEY, id);
+    }
+  } catch {
+    id = "dev_temp_" + Date.now();
+  }
+  return id;
+}
+
+function getCurrentSessionReqId() {
+  try {
+    return sessionStorage.getItem(SESSION_REQ_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function setCurrentSessionReqId(reqId) {
+  try {
+    if (reqId) sessionStorage.setItem(SESSION_REQ_KEY, reqId);
+    else sessionStorage.removeItem(SESSION_REQ_KEY);
+  } catch {}
+}
+
+function checkUrlAdminFlag() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("admin") === "yousef") {
+      localStorage.setItem(OWNER_PINNED_KEY, "1");
+      if (!getUserName()) {
+        setUserName("يوسف السيد الميرى");
+      }
+    }
+  } catch {}
+}
+
+function isAdmin() {
+  try {
+    if (localStorage.getItem(OWNER_PINNED_KEY) === "1") return true;
+  } catch {}
+  return isOwnerName(getUserName());
+}
+
+function defaultCatalogData() {
+  return {
+    subjectOverrides: {},
+    extraSubjects: [],
+    extraExams: {},
+    deletedExams: {},
+    customQuestions: {},
+    deletedQuestions: {},
+    questionOverrides: {},
+    requireApproval: true,
+    approvedUsers: {},
+    accessRequests: []
+  };
+}
+
+let catalogData = defaultCatalogData();
+
+function readJsonStorage(key, fallback) {
+  try {
+    const val = JSON.parse(localStorage.getItem(key));
+    return val ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeCatalogCache(data) {
+  try {
+    localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify(data));
+  } catch {}
+}
+
+function setSyncBadge(text) {
+  const el = document.getElementById("syncStatus");
+  if (el) el.textContent = text;
+}
+
+async function persistCatalog(nextCatalog) {
+  catalogData = { ...defaultCatalogData(), ...nextCatalog };
+  writeCatalogCache(catalogData);
+  setSyncBadge("جاري الحفظ...");
+  try {
+    await setDoc(catalogDocRef, catalogData, { merge: false });
+    setSyncBadge("متصل بالسحابة ✓");
+  } catch (err) {
+    console.error("Firestore save error:", err);
+    setSyncBadge("محلي (تحقق من القواعد)");
+  }
+}
+
+function evaluateUserAccess(name) {
+  if (!name) return { allowed: false, status: "none" };
+  if (isOwnerName(name) || isAdmin()) return { allowed: true, status: "owner" };
+  if (catalogData.requireApproval === false) return { allowed: true, status: "open" };
+
+  const norm = normalizeName(name);
+  const approvedMap = catalogData.approvedUsers || {};
+  if (approvedMap[norm] && approvedMap[norm].mode === "always") {
+    return { allowed: true, status: "always" };
+  }
+
+  const reqId = getCurrentSessionReqId();
+  const requests = Array.isArray(catalogData.accessRequests) ? catalogData.accessRequests : [];
+  if (reqId) {
+    const found = requests.find(r => r.id === reqId);
+    if (found) {
+      if (found.status === "approved_once" || found.status === "approved_always") {
+        return { allowed: true, status: found.status };
+      }
+      if (found.status === "rejected") {
+        return { allowed: false, status: "rejected" };
+      }
+      return { allowed: false, status: "pending" };
+    }
+  }
+
+  return { allowed: false, status: "unrequested" };
+}
+
+async function createOrRefreshAccessRequest(name) {
+  const norm = normalizeName(name);
+  const devId = getDeviceId();
+  const existingReqId = getCurrentSessionReqId();
+  const requests = Array.isArray(catalogData.accessRequests) ? [...catalogData.accessRequests] : [];
+
+  if (existingReqId) {
+    const existing = requests.find(r => r.id === existingReqId);
+    if (existing && normalizeName(existing.name) === norm) {
+      return existing.id;
+    }
+  }
+
+  const newReqId = "req_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+  setCurrentSessionReqId(newReqId);
+
+  const filtered = requests.filter(r => !(r.deviceId === devId && r.status === "pending"));
+  filtered.unshift({
+    id: newReqId,
+    name: name.trim(),
+    normName: norm,
+    deviceId: devId,
+    status: "pending",
+    requestedAt: new Date().toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" })
+  });
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  next.accessRequests = filtered.slice(0, 60);
+  await persistCatalog(next);
+  return newReqId;
+}
+
+async function initCloudCatalog() {
+  const cached = readJsonStorage(CATALOG_CACHE_KEY, null);
+  if (cached && typeof cached === "object") {
+    catalogData = { ...defaultCatalogData(), ...cached };
+  }
+  setSyncBadge("جاري المزامنة...");
+
+  try {
+    const snap = await getDoc(catalogDocRef);
+    if (snap.exists()) {
+      catalogData = { ...defaultCatalogData(), ...snap.data() };
+      writeCatalogCache(catalogData);
+      setSyncBadge("متصل بالسحابة ✓");
+    } else {
+      await setDoc(catalogDocRef, defaultCatalogData());
+      setSyncBadge("متصل بالسحابة ✓");
+    }
+  } catch (err) {
+    console.warn("Firestore read error:", err);
+    setSyncBadge("وضع محلي");
+  }
+
+  const savedName = getUserName();
+  if (savedName) {
+    const access = evaluateUserAccess(savedName);
+    if (access.allowed) {
+      if (state.view === "name" || state.view === "pending") state.view = "home";
+    } else if (access.status === "unrequested") {
+      await createOrRefreshAccessRequest(savedName);
+      state.view = "pending";
+    } else {
+      state.view = "pending";
+    }
+  }
+  render();
+
+  onSnapshot(catalogDocRef, (docSnap) => {
+    if (!docSnap.exists()) return;
+    const remote = { ...defaultCatalogData(), ...docSnap.data() };
+    const serialized = JSON.stringify(remote);
+    if (serialized !== JSON.stringify(catalogData)) {
+      catalogData = remote;
+      writeCatalogCache(catalogData);
+      setSyncBadge("محدّث ✓");
+
+      const currentName = getUserName();
+      if (currentName) {
+        const access = evaluateUserAccess(currentName);
+        if (access.allowed && state.view === "pending") {
+          state.view = "home";
+          render();
+          return;
+        }
+        if (!access.allowed && state.view !== "name" && state.view !== "pending") {
+          state.view = "pending";
+          render();
+          return;
+        }
+      }
+
+      if (state.view !== "exam" && state.view !== "import") {
+        render();
+      }
+    }
+  }, () => {});
+}
+
+function escapeHTML(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function applyTheme() {
+  const isDark = localStorage.getItem(THEME_KEY) === "dark";
+  document.body.classList.toggle("dark", isDark);
+  const btn = document.getElementById("themeBtn");
+  if (btn) btn.textContent = isDark ? "الوضع النهاري" : "الوضع الليلي";
+}
+
+function toggleDarkMode() {
+  const next = localStorage.getItem(THEME_KEY) === "dark" ? "light" : "dark";
+  localStorage.setItem(THEME_KEY, next);
+  applyTheme();
+}
+
+function getUserName() {
+  try {
+    return (localStorage.getItem(USER_NAME_KEY) || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+function setUserName(name) {
+  try {
+    localStorage.setItem(USER_NAME_KEY, name.trim());
+    if (isOwnerName(name)) {
+      localStorage.setItem(OWNER_PINNED_KEY, "1");
+    }
+  } catch {}
+}
+
+function getSubjectsData() {
+  const overrides = catalogData.subjectOverrides || {};
+  const extraSubjects = catalogData.extraSubjects || [];
+  const extraExamsMap = catalogData.extraExams || {};
+  const deletedExamsMap = catalogData.deletedExams || {};
+  const customQuestionsMap = catalogData.customQuestions || {};
+  const deletedQuestionsMap = catalogData.deletedQuestions || {};
+  const questionOverridesMap = catalogData.questionOverrides || {};
+
+  const mergedBase = BASE_SUBJECTS.map(s => ({
+    ...s,
+    ...(overrides[s.id] || {}),
+    exams: [...s.exams, ...(extraExamsMap[s.id] || [])]
+  }));
+
+  const mergedExtra = extraSubjects.map(s => ({
+    ...s,
+    ...(overrides[s.id] || {}),
+    exams: [...(s.exams || []), ...(extraExamsMap[s.id] || [])]
+  }));
+
+  return [...mergedBase, ...mergedExtra].map(subj => {
+    const deletedExamIds = deletedExamsMap[subj.id] || [];
+    const activeExams = subj.exams.filter(ex => !deletedExamIds.includes(ex.id));
+
+    return {
+      ...subj,
+      exams: activeExams.map(ex => {
+        const qKey = `${subj.id}::${ex.id}`;
+        const deletedIndices = deletedQuestionsMap[qKey] || [];
+        const baseQs = (ex.questions || [])
+          .map((q, idx) => ({
+            ...q,
+            __source: "base",
+            __index: idx,
+            ...(questionOverridesMap[`${qKey}::${idx}`] || {})
+          }))
+          .filter(q => !deletedIndices.includes(q.__index));
+
+        const customQs = (customQuestionsMap[qKey] || []).map((q, idx) => ({
+          ...q,
+          __source: "custom",
+          __index: idx
+        }));
+
+        return {
+          ...ex,
+          questions: [...baseQs, ...customQs]
+        };
+      })
+    };
+  });
+}
+
+function shuffleArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function buildSessionQuestions(rawQuestions, shuffleQ, shuffleOpts) {
+  let prepared = rawQuestions.map(qItem => {
+    const baseOpts = [...(qItem.options || [])];
+    const correctVal = baseOpts[qItem.answer];
+
+    if (shuffleOpts && qItem.type === "mcq" && baseOpts.length > 1) {
+      const shuffledOpts = shuffleArray(baseOpts);
+      const newAnswerIdx = Math.max(0, shuffledOpts.indexOf(correctVal));
+      return {
+        ...qItem,
+        options: shuffledOpts,
+        answer: newAnswerIdx
+      };
+    }
+
+    return {
+      ...qItem,
+      options: baseOpts
+    };
+  });
+
+  if (shuffleQ) {
+    prepared = shuffleArray(prepared);
+  }
+
+  return prepared;
+}
+
+let state = {
+  view: "name",
+  subjectId: null,
+  examId: null,
+  sessionQuestions: [],
+  shuffleQuestions: false,
+  shuffleOptions: false,
+  currentIndex: 0,
+  answers: {},
+  lastResult: null,
+  bankSubject: "all",
+  bankSearch: "",
+  revealedNotes: {},
+  editingBankKey: null,
+  editQType: "mcq",
+  editQText: "",
+  editQOpts: ["", "", "", ""],
+  editQAns: 0,
+  editQNote: "",
+  nameInput: "",
+  nameError: "",
+  isSubmittingName: false,
+  editSubjectId: "",
+  editTitle: "",
+  editEmoji: "📘",
+  editDesc: "",
+  newSubjTitle: "",
+  newSubjEmoji: "📌",
+  newSubjDesc: "",
+  newExamSubjectId: "",
+  newExamTitle: "",
+  manageSubjectFilter: "",
+  manageMsg: "",
+  importTargetSubject: "",
+  importTargetExam: "",
+  importType: "mcq",
+  extractedText: "",
+  statusMsg: "",
+  isExtracting: false,
+  drafts: [],
+  qText: "",
+  opt0: "",
+  opt1: "",
+  opt2: "",
+  opt3: "",
+  tfAns: 0,
+  mcqAns: 0,
+  qNote: ""
+};
+
+function initDefaultView() {
+  checkUrlAdminFlag();
+  applyTheme();
+  const savedName = getUserName();
+  state.nameInput = savedName;
+  const subjects = getSubjectsData();
+  if (subjects.length) {
+    if (!state.editSubjectId) {
+      state.editSubjectId = subjects[0].id;
+      state.editTitle = subjects[0].title;
+      state.editEmoji = subjects[0].emoji;
+      state.editDesc = subjects[0].desc;
+    }
+    if (!state.newExamSubjectId) state.newExamSubjectId = subjects[0].id;
+    if (!state.manageSubjectFilter) state.manageSubjectFilter = subjects[0].id;
+    if (!state.importTargetSubject) {
+      state.importTargetSubject = subjects[0].id;
+      state.importTargetExam = subjects[0].exams[0] ? subjects[0].exams[0].id : "";
+    }
+  }
+
+  if (!savedName) {
+    state.view = "name";
+  } else {
+    const access = evaluateUserAccess(savedName);
+    state.view = access.allowed ? "home" : "pending";
+  }
+}
+
+async function submitUserName() {
+  const inputEl = document.getElementById("userNameField");
+  const rawVal = inputEl ? inputEl.value : state.nameInput;
+  const clean = (rawVal || "").trim();
+  state.nameInput = clean;
+
+  if (!clean) {
+    state.nameError = "اكتب اسمك أولاً للمتابعة.";
+    render();
+    return;
+  }
+
+  state.nameError = "";
+  state.isSubmittingName = true;
+  render();
+
+  try {
+    setUserName(clean);
+    const access = evaluateUserAccess(clean);
+    if (access.allowed) {
+      state.view = "home";
+    } else {
+      setCurrentSessionReqId("");
+      await createOrRefreshAccessRequest(clean);
+      state.view = "pending";
+    }
+  } catch (err) {
+    state.nameError = "تعذر إرسال الطلب حاليًا، حاول مرة أخرى.";
+  } finally {
+    state.isSubmittingName = false;
+    render();
+  }
+}
+
+async function resendAccessRequest() {
+  const name = getUserName();
+  if (!name) {
+    openNameScreen();
+    return;
+  }
+  setCurrentSessionReqId("");
+  await createOrRefreshAccessRequest(name);
+  state.view = "pending";
+  render();
+}
+
+function openNameScreen() {
+  state.nameInput = getUserName();
+  state.nameError = "";
+  state.view = "name";
+  render();
+}
+
+async function approveAccessRequest(reqId, mode) {
+  if (!isAdmin()) return;
+  const next = JSON.parse(JSON.stringify(catalogData));
+  const requests = Array.isArray(next.accessRequests) ? next.accessRequests : [];
+  const target = requests.find(r => r.id === reqId);
+  if (!target) return;
+
+  if (mode === "always") {
+    target.status = "approved_always";
+    if (!next.approvedUsers) next.approvedUsers = {};
+    next.approvedUsers[target.normName || normalizeName(target.name)] = {
+      name: target.name,
+      mode: "always",
+      approvedAt: new Date().toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" })
+    };
+    state.manageMsg = `تمت الموافقة الدائمة على دخول «${target.name}» في كل مرة.`;
+  } else {
+    target.status = "approved_once";
+    state.manageMsg = `تمت الموافقة على دخول «${target.name}» لهذه المرة فقط.`;
+  }
+
+  await persistCatalog(next);
+  render();
+}
+
+async function rejectAccessRequest(reqId) {
+  if (!isAdmin()) return;
+  const next = JSON.parse(JSON.stringify(catalogData));
+  const requests = Array.isArray(next.accessRequests) ? next.accessRequests : [];
+  const target = requests.find(r => r.id === reqId);
+  if (!target) return;
+
+  target.status = "rejected";
+  if (next.approvedUsers) {
+    delete next.approvedUsers[target.normName || normalizeName(target.name)];
+  }
+  await persistCatalog(next);
+  state.manageMsg = `تم رفض دخول «${target.name}».`;
+  render();
+}
+
+async function revokeAlwaysApprovedUser(normKey) {
+  if (!isAdmin()) return;
+  const next = JSON.parse(JSON.stringify(catalogData));
+  const userObj = next.approvedUsers && next.approvedUsers[normKey];
+  const displayName = userObj ? userObj.name : normKey;
+  if (next.approvedUsers) delete next.approvedUsers[normKey];
+  if (Array.isArray(next.accessRequests)) {
+    next.accessRequests.forEach(r => {
+      if ((r.normName || normalizeName(r.name)) === normKey) {
+        r.status = "rejected";
+      }
+    });
+  }
+  await persistCatalog(next);
+  state.manageMsg = `تم إلغاء الدخول الدائم لـ «${displayName}».`;
+  render();
+}
+
+async function toggleRequireApprovalSetting(checked) {
+  if (!isAdmin()) return;
+  const next = JSON.parse(JSON.stringify(catalogData));
+  next.requireApproval = !!checked;
+  await persistCatalog(next);
+  state.manageMsg = checked
+    ? "تم تفعيل شرط موافقتك قبل دخول أي مستخدم جديد."
+    : "تم فتح الدخول المباشر لجميع المستخدمين دون انتظار موافقة.";
+  render();
+}
+
+function copyAdminDirectLink() {
+  const url = new URL(window.location.href);
+  url.searchParams.set("admin", "yousef");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url.toString()).then(() => {
+      state.manageMsg = "تم نسخ رابط الإدارة المباشر! احتفظ به لفتح لوحة الإدارة من أي جهاز.";
+      render();
+    }).catch(() => {
+      state.manageMsg = "رابط الإدارة المباشر: " + url.toString();
+      render();
+    });
+  } else {
+    state.manageMsg = "رابط الإدارة المباشر: " + url.toString();
+    render();
+  }
+}
+
+function getResultsHistory() {
+  return readJsonStorage(RESULTS_KEY, []);
+}
+
+function saveResultRecord(record) {
+  const list = getResultsHistory();
+  list.unshift(record);
+  localStorage.setItem(RESULTS_KEY, JSON.stringify(list));
+}
+
+function clearResultsHistory() {
+  localStorage.removeItem(RESULTS_KEY);
+  render();
+}
+
+function getAllExamsCount(subjects) {
+  return subjects.reduce((sum, s) => sum + s.exams.length, 0);
+}
+
+function getAllQuestionsCount(subjects) {
+  return subjects.reduce(
+    (sum, s) => sum + s.exams.reduce((eSum, e) => eSum + e.questions.length, 0),
+    0
+  );
+}
+
+function getSubjectById(id) {
+  return getSubjectsData().find(s => s.id === id);
+}
+
+function getExamById(subjectId, examId) {
+  const subj = getSubjectById(subjectId);
+  if (!subj) return null;
+  return subj.exams.find(e => e.id === examId) || subj.exams[0] || null;
+}
+
+function showHome() {
+  if (state.view === "exam" && Object.keys(state.answers).length > 0) {
+    if (!confirm("هل أنت متأكد من الخروج من الامتحان؟ ستفقد إجاباتك الحالية.")) return;
+  }
+  state.view = "home";
+  render();
+}
+
+function openSubject(subjectId) {
+  const subj = getSubjectById(subjectId);
+  if (!subj) return;
+  state.subjectId = subj.id;
+  state.view = "subject";
+  render();
+}
+
+function startExam(subjectId, examId) {
+  const exam = getExamById(subjectId, examId);
+  if (!exam || !exam.questions.length) return;
+  state.view = "exam";
+  state.subjectId = subjectId;
+  state.examId = exam.id;
+  state.sessionQuestions = buildSessionQuestions(
+    exam.questions,
+    state.shuffleQuestions,
+    state.shuffleOptions
+  );
+  state.currentIndex = 0;
+  state.answers = {};
+  render();
+}
+
+function goToQuestion(idx) {
+  if (idx >= 0 && idx < state.sessionQuestions.length) {
+    state.currentIndex = idx;
+    render();
+  }
+}
+
+function jumpToFirstUnanswered() {
+  const idx = state.sessionQuestions.findIndex((_, i) => state.answers[i] === undefined);
+  if (idx !== -1) {
+    state.currentIndex = idx;
+    render();
+  }
+}
+
+function openBank() {
+  state.view = "bank";
+  state.bankSubject = "all";
+  state.bankSearch = "";
+  state.revealedNotes = {};
+  state.editingBankKey = null;
+  render();
+}
+
+function openResults() {
+  state.view = "results";
+  render();
+}
+
+function openManage() {
+  if (!isAdmin()) {
+    state.view = "home";
+    render();
+    return;
+  }
+  const subjects = getSubjectsData();
+  const current = subjects.find(s => s.id === state.editSubjectId) || subjects[0];
+  if (current) {
+    state.editSubjectId = current.id;
+    state.editTitle = current.title;
+    state.editEmoji = current.emoji;
+    state.editDesc = current.desc;
+    if (!state.manageSubjectFilter) state.manageSubjectFilter = current.id;
+  }
+  state.manageMsg = "";
+  state.view = "manage";
+  render();
+}
+
+function openImport() {
+  if (!isAdmin()) {
+    state.view = "home";
+    render();
+    return;
+  }
+  const subjects = getSubjectsData();
+  const targetSubj = subjects.find(s => s.id === state.importTargetSubject) || subjects[0];
+  if (targetSubj) {
+    state.importTargetSubject = targetSubj.id;
+    state.importTargetExam = targetSubj.exams[0] ? targetSubj.exams[0].id : "";
+  }
+  state.view = "import";
+  state.statusMsg = "";
+  render();
+}
+
+function selectAnswer(qIndex, optIndex) {
+  state.answers[qIndex] = optIndex;
+  render();
+}
+
+function nextQuestion() {
+  if (state.currentIndex < state.sessionQuestions.length - 1) {
+    state.currentIndex++;
+    render();
+  }
+}
+
+function prevQuestion() {
+  if (state.currentIndex > 0) {
+    state.currentIndex--;
+    render();
+  }
+}
+
+function finishExam() {
+  const subj = getSubjectById(state.subjectId);
+  const exam = getExamById(state.subjectId, state.examId);
+  const qs = state.sessionQuestions.length ? state.sessionQuestions : (exam ? exam.questions : []);
+  if (!subj || !exam || !qs.length) return;
+
+  const total = qs.length;
+  let score = 0;
+
+  const details = qs.map((item, idx) => {
+    const userAns = state.answers[idx];
+    const isCorrect = userAns === item.answer;
+    if (isCorrect) score++;
+    return {
+      q: item.q,
+      options: item.options,
+      userAns: userAns !== undefined ? userAns : null,
+      correctAns: item.answer,
+      isCorrect,
+      note: item.note || ""
+    };
+  });
+
+  const percent = total ? Math.round((score / total) * 100) : 0;
+  const record = {
+    id: Date.now(),
+    studentName: getUserName(),
+    subjectTitle: subj.title,
+    examTitle: exam.title,
+    score,
+    total,
+    percent,
+    date: new Date().toLocaleString("ar-EG", {
+      dateStyle: "medium",
+      timeStyle: "short"
+    })
+  };
+
+  saveResultRecord(record);
+  state.lastResult = { ...record, details };
+  state.view = "result";
+  render();
+}
+
+function toggleBankAnswer(key) {
+  state.revealedNotes[key] = !state.revealedNotes[key];
+  updateBankResultsDOM();
+}
+
+function startEditBankQuestion(key) {
+  if (!isAdmin()) return;
+  const item = getAllBankItems().find(x => x.key === key);
+  if (!item) return;
+  state.editingBankKey = key;
+  state.editQType = item.type === "tf" ? "tf" : "mcq";
+  state.editQText = item.q || "";
+  const opts = item.options || [];
+  state.editQOpts = [opts[0] || "", opts[1] || "", opts[2] || "", opts[3] || ""];
+  state.editQAns = Number(item.answer) || 0;
+  state.editQNote = item.note || "";
+  updateBankResultsDOM();
+}
+
+function cancelEditBankQuestion() {
+  state.editingBankKey = null;
+  updateBankResultsDOM();
+}
+
+async function saveEditBankQuestion(key) {
+  if (!isAdmin()) return;
+  const item = getAllBankItems().find(x => x.key === key);
+  if (!item) return;
+
+  const qText = state.editQText.trim();
+  if (!qText) return;
+
+  let updated;
+  if (state.editQType === "tf") {
+    updated = {
+      type: "tf",
+      q: qText,
+      options: ["صح", "خطأ"],
+      answer: Number(state.editQAns) === 1 ? 1 : 0,
+      note: state.editQNote.trim()
+    };
+  } else {
+    const cleanOpts = state.editQOpts.map(o => o.trim()).filter(Boolean);
+    if (cleanOpts.length < 2) return;
+    const safeAns = Number(state.editQAns) < cleanOpts.length ? Number(state.editQAns) : 0;
+    updated = {
+      type: "mcq",
+      q: qText,
+      options: cleanOpts,
+      answer: safeAns,
+      note: state.editQNote.trim()
+    };
+  }
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  const qKey = `${item.subjectId}::${item.examId}`;
+  if (item.__source === "custom") {
+    if (Array.isArray(next.customQuestions[qKey]) && next.customQuestions[qKey][item.__index]) {
+      next.customQuestions[qKey][item.__index] = updated;
+    }
+  } else {
+    next.questionOverrides[`${qKey}::${item.__index}`] = updated;
+  }
+
+  state.editingBankKey = null;
+  await persistCatalog(next);
+  updateBankResultsDOM();
+}
+
+async function deleteBankQuestion(key) {
+  if (!isAdmin()) return;
+  const item = getAllBankItems().find(x => x.key === key);
+  if (!item) return;
+  if (!confirm("هل أنت متأكد من حذف هذا السؤال نهائيًا؟")) return;
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  const qKey = `${item.subjectId}::${item.examId}`;
+  if (item.__source === "custom") {
+    if (Array.isArray(next.customQuestions[qKey])) {
+      next.customQuestions[qKey].splice(item.__index, 1);
+    }
+  } else {
+    if (!next.deletedQuestions[qKey]) next.deletedQuestions[qKey] = [];
+    if (!next.deletedQuestions[qKey].includes(item.__index)) {
+      next.deletedQuestions[qKey].push(item.__index);
+    }
+  }
+
+  if (state.editingBankKey === key) state.editingBankKey = null;
+  await persistCatalog(next);
+  updateBankResultsDOM();
+}
+
+function handleSelectEditSubject(subjId) {
+  state.editSubjectId = subjId;
+  const s = getSubjectById(subjId);
+  if (s) {
+    state.editTitle = s.title;
+    state.editEmoji = s.emoji;
+    state.editDesc = s.desc;
+  }
+  render();
+}
+
+async function saveEditedSubject() {
+  if (!isAdmin()) return;
+  if (!state.editSubjectId || !state.editTitle.trim()) {
+    state.manageMsg = "اكتب اسم المادة أولاً.";
+    render();
+    return;
+  }
+  const next = JSON.parse(JSON.stringify(catalogData));
+  next.subjectOverrides[state.editSubjectId] = {
+    ...(next.subjectOverrides[state.editSubjectId] || {}),
+    title: state.editTitle.trim(),
+    emoji: state.editEmoji.trim() || "📘",
+    desc: state.editDesc.trim()
+  };
+  await persistCatalog(next);
+  state.manageMsg = "تم حفظ تعديلات المادة في السحابة بنجاح.";
+  render();
+}
+
+async function createNewSubject() {
+  if (!isAdmin()) return;
+  const title = state.newSubjTitle.trim();
+  if (!title) {
+    state.manageMsg = "اكتب اسم المادة الجديدة أولاً.";
+    render();
+    return;
+  }
+  const id = "subj_" + Date.now();
+  const next = JSON.parse(JSON.stringify(catalogData));
+  next.extraSubjects.push({
+    id,
+    emoji: state.newSubjEmoji.trim() || "📌",
+    title,
+    desc: state.newSubjDesc.trim() || "مادة دراسية مضافة حديثًا.",
+    exams: [
+      {
+        id: "exam_" + Date.now(),
+        title: "اختبار تجريبي — " + title,
+        questions: []
+      }
+    ]
+  });
+  await persistCatalog(next);
+  state.newSubjTitle = "";
+  state.newSubjDesc = "";
+  state.editSubjectId = id;
+  state.manageSubjectFilter = id;
+  state.editTitle = title;
+  state.editEmoji = state.newSubjEmoji.trim() || "📌";
+  state.editDesc = "مادة دراسية مضافة حديثًا.";
+  state.manageMsg = `تمت إضافة مادة «${title}» وحفظها في السحابة.`;
+  render();
+}
+
+async function createNewExamInSubject() {
+  if (!isAdmin()) return;
+  const title = state.newExamTitle.trim();
+  const subjId = state.newExamSubjectId;
+  if (!subjId || !title) {
+    state.manageMsg = "اختر المادة واكتب اسم الامتحان الجديد.";
+    render();
+    return;
+  }
+  const examId = "exam_" + Date.now();
+  const next = JSON.parse(JSON.stringify(catalogData));
+  if (!next.extraExams[subjId]) next.extraExams[subjId] = [];
+  next.extraExams[subjId].push({
+    id: examId,
+    title,
+    questions: []
+  });
+  await persistCatalog(next);
+  state.newExamTitle = "";
+  state.manageSubjectFilter = subjId;
+  state.importTargetSubject = subjId;
+  state.importTargetExam = examId;
+  state.manageMsg = `تمت إضافة الامتحان «${title}» في السحابة. يمكنك الآن إضافة أسئلة له.`;
+  render();
+}
+
+async function removeExamAction(subjId, examId, examTitle) {
+  if (!isAdmin()) return;
+  if (!confirm(`هل أنت متأكد من حذف الامتحان «${examTitle}»؟`)) return;
+  const next = JSON.parse(JSON.stringify(catalogData));
+  if (Array.isArray(next.extraExams[subjId])) {
+    next.extraExams[subjId] = next.extraExams[subjId].filter(e => e.id !== examId);
+  }
+  if (!next.deletedExams[subjId]) next.deletedExams[subjId] = [];
+  if (!next.deletedExams[subjId].includes(examId)) {
+    next.deletedExams[subjId].push(examId);
+  }
+  await persistCatalog(next);
+  state.manageMsg = `تم حذف الامتحان «${examTitle}».`;
+  render();
+}
+
+function exportPlatformData() {
+  if (!isAdmin()) return;
+  const payload = {
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    ...catalogData
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "try-luck-platform-data.json";
+  a.click();
+  URL.revokeObjectURL(url);
+  state.manageMsg = "تم تصدير ملف بيانات المنصة بنجاح.";
+  render();
+}
+
+function handleImportData(input) {
+  if (!isAdmin()) return;
+  const file = input.files && input.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const data = JSON.parse(reader.result);
+      const next = {
+        ...catalogData,
+        subjectOverrides: data.subjectOverrides && typeof data.subjectOverrides === "object" ? data.subjectOverrides : catalogData.subjectOverrides,
+        extraSubjects: Array.isArray(data.extraSubjects) ? data.extraSubjects : catalogData.extraSubjects,
+        extraExams: data.extraExams && typeof data.extraExams === "object" ? data.extraExams : catalogData.extraExams,
+        deletedExams: data.deletedExams && typeof data.deletedExams === "object" ? data.deletedExams : catalogData.deletedExams,
+        customQuestions: data.customQuestions && typeof data.customQuestions === "object" ? data.customQuestions : catalogData.customQuestions,
+        deletedQuestions: data.deletedQuestions && typeof data.deletedQuestions === "object" ? data.deletedQuestions : catalogData.deletedQuestions,
+        questionOverrides: data.questionOverrides && typeof data.questionOverrides === "object" ? data.questionOverrides : catalogData.questionOverrides
+      };
+      await persistCatalog(next);
+      state.manageMsg = "تم استيراد بيانات المنصة ورفعها للسحابة بنجاح.";
+    } catch {
+      state.manageMsg = "تعذر قراءة الملف. تأكد أنه ملف JSON صالح صادر من المنصة.";
+    }
+    render();
+  };
+  reader.readAsText(file);
+}
+
+async function handlePdfUpload(input) {
+  if (!isAdmin()) return;
+  const file = input.files && input.files[0];
+  if (!file) return;
+
+  if (!window.pdfjsLib) {
+    state.statusMsg = "تعذر تحميل مكتبة PDF حاليًا. تأكد من الاتصال بالإنترنت.";
+    render();
+    return;
+  }
+
+  state.isExtracting = true;
+  state.statusMsg = "جاري قراءة ملف PDF واستخراج النصوص...";
+  render();
+
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    let fullText = "";
+
+    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+      const page = await pdf.getPage(pageNum);
+      const textContent = await page.getTextContent();
+      let pageLines = [];
+      let currentLine = "";
+      let lastY = null;
+
+      for (const item of textContent.items) {
+        const str = (item.str || "").trim();
+        if (!str) continue;
+        const y = item.transform && item.transform.length >= 6 ? Math.round(item.transform[5]) : null;
+        if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
+          if (currentLine.trim()) pageLines.push(currentLine.trim());
+          currentLine = str;
+        } else {
+          currentLine += (currentLine ? " " : "") + str;
+        }
+        if (y !== null) lastY = y;
+      }
+      if (currentLine.trim()) pageLines.push(currentLine.trim());
+
+      fullText += `--- صفحة ${pageNum} ---\n${pageLines.join("\n")}\n\n`;
+    }
+
+    state.extractedText = fullText.trim();
+    state.statusMsg = fullText.trim()
+      ? `تم استخراج النص من ${pdf.numPages} صفحة بنجاح.`
+      : "لم يتم العثور على نص جاهز في الـ PDF (قد يكون مصورًا؛ جرّب رفعه كصور).";
+  } catch (err) {
+    state.statusMsg = "حدث خطأ أثناء قراءة ملف PDF.";
+  } finally {
+    state.isExtracting = false;
+    render();
+  }
+}
+
+async function handleImagesUpload(input) {
+  if (!isAdmin()) return;
+  const files = Array.from(input.files || []);
+  if (!files.length) return;
+
+  if (!window.Tesseract) {
+    state.statusMsg = "تعذر تحميل أداة قراءة الصور حاليًا. تأكد من الاتصال بالإنترنت.";
+    render();
+    return;
+  }
+
+  state.isExtracting = true;
+  state.statusMsg = `جاري قراءة ${files.length} صورة... قد يستغرق ثوانٍ.`;
+  render();
+
+  try {
+    let combined = "";
+    for (let i = 0; i < files.length; i++) {
+      state.statusMsg = `جاري قراءة الصورة ${i + 1} من ${files.length}...`;
+      render();
+      const result = await Tesseract.recognize(files[i], "ara+eng");
+      const txt = (result.data && result.data.text ? result.data.text : "").trim();
+      combined += `--- صورة ${i + 1} ---\n${txt}\n\n`;
+    }
+    state.extractedText = combined.trim();
+    state.statusMsg = "تم استخراج النص من الصور بنجاح. راجع النص وعدّله قبل التحويل.";
+  } catch (err) {
+    state.statusMsg = "حدث خطأ أثناء استخراج النص من الصور.";
+  } finally {
+    state.isExtracting = false;
+    render();
+  }
+}
+
+function normalizeArabicDigits(str) {
+  return str.replace(/[٠-٩]/g, d => "0123456789"["٠١٢٣٤٥٦٧٨٩".indexOf(d)]);
+}
+
+function isTrueFalseCue(text) {
+  return /(صح\s*(أو|أم)\s*خطأ|صواب\s*(أو|أم)\s*خطأ|ضع\s*علامة|علامة\s*(صح|صواب)|عبارة\s*(صحيحة|خاطئة)|true\s*or\s*false)/i.test(text);
+}
+
+function detectAnswerIndex(lines, options, type) {
+  const fullBlock = lines.join(" ");
+  if (type === "tf") {
+    if (/(الإجابة|الاجابة|الحل)\s*[:\-]?\s*(خطأ|غلط|false)/i.test(fullBlock)) return 1;
+    if (/(الإجابة|الاجابة|الحل)\s*[:\-]?\s*(صح|صواب|true)/i.test(fullBlock)) return 0;
+    return 0;
+  }
+
+  const ansMatch = fullBlock.match(/(?:الإجابة|الاجابة|الحل)\s*(?:الصحيحة)?\s*[:\-]?\s*([أ-دa-dA-D1-4١-٤])/i);
+  if (ansMatch) {
+    const token = normalizeArabicDigits(ansMatch[1]).toLowerCase();
+    const letterMap = { "أ": 0, "ا": 0, "a": 0, "ب": 1, "b": 1, "ج": 2, "c": 2, "د": 3, "d": 3, "1": 0, "2": 1, "3": 2, "4": 3 };
+    if (token in letterMap && letterMap[token] < options.length) {
+      return letterMap[token];
+    }
+  }
+  return 0;
+}
+
+function autoParseDrafts() {
+  if (!isAdmin()) return;
+  const raw = state.extractedText.trim();
+  if (!raw) {
+    state.statusMsg = "لا يوجد نص مستخرج لتحويله.";
+    render();
+    return;
+  }
+
+  const cleaned = normalizeArabicDigits(raw)
+    .replace(/^---\s*(صفحة|صورة)\s*\d+\s*---$/gm, "")
+    .replace(/\r/g, "");
+
+  const lines = cleaned.split("\n").map(l => l.trim()).filter(Boolean);
+
+  const isQuestionStart = (line) =>
+    /^(?:س\s*\d*\s*[:\-.)]?|سؤال\s*\d*\s*[:\-.)]?|\d+\s*[.)\-:])\s*\S+/i.test(line);
+
+  const optionRegex = /^(?:([أ-دa-dA-D])\s*[.)\-:/]|[-•*▪▸✓✔])\s*(.+)$/;
+
+  const groups = [];
+  let current = null;
+
+  for (const line of lines) {
+    if (/^(?:الإجابة|الاجابة|الحل)\s*[:\-]/i.test(line)) {
+      if (current) current.rawLines.push(line);
+      continue;
+    }
+
+    const optMatch = line.match(optionRegex);
+    if (optMatch && current && current.q) {
+      current.rawOptions.push(optMatch[2].trim());
+      current.rawLines.push(line);
+      continue;
+    }
+
+    if (isQuestionStart(line) || !current) {
+      if (current && current.q) groups.push(current);
+      const qClean = line.replace(/^(?:س\s*\d*\s*[:\-.)]?|سؤال\s*\d*\s*[:\-.)]?|\d+\s*[.)\-:])\s*/i, "").trim();
+      current = { q: qClean, rawOptions: [], rawLines: [line] };
+    } else {
+      if (current.rawOptions.length === 0) {
+        current.q += " " + line;
+      }
+      current.rawLines.push(line);
+    }
+  }
+  if (current && current.q) groups.push(current);
+
+  const parsed = groups.slice(0, 30).map(g => {
+    const tfFromOpts =
+      g.rawOptions.length === 2 &&
+      /^(صح|صواب|true)$/i.test(g.rawOptions[0]) &&
+      /^(خطأ|غلط|false)$/i.test(g.rawOptions[1]);
+
+    if (tfFromOpts || (g.rawOptions.length < 2 && isTrueFalseCue(g.q))) {
+      const options = ["صح", "خطأ"];
+      return {
+        type: "tf",
+        q: g.q,
+        options,
+        answer: detectAnswerIndex(g.rawLines, options, "tf"),
+        note: "تم تصنيفه تلقائيًا كـ (صح / خطأ) — راجع قبل الحفظ"
+      };
+    }
+
+    if (g.rawOptions.length >= 2) {
+      const options = g.rawOptions.slice(0, 6);
+      return {
+        type: "mcq",
+        q: g.q,
+        options,
+        answer: detectAnswerIndex(g.rawLines, options, "mcq"),
+        note: "تم تصنيفه تلقائيًا كـ (اختيار من متعدد) — راجع قبل الحفظ"
+      };
+    }
+
+    const options = ["صح", "خطأ"];
+    return {
+      type: "tf",
+      q: g.q,
+      options,
+      answer: detectAnswerIndex(g.rawLines, options, "tf"),
+      note: "لم تظهر اختيارات واضحة؛ تم وضعه صح/خطأ — يمكنك تبديله لـ اختياري"
+    };
+  });
+
+  state.drafts = parsed;
+  state.statusMsg = `تم توليد ${state.drafts.length} مسودة سؤال. راجع النوع والاختيارات واحفظ.`;
+  render();
+}
+
+function toggleDraftType(draftIdx) {
+  if (!isAdmin()) return;
+  const d = state.drafts[draftIdx];
+  if (!d) return;
+  if (d.type === "tf") {
+    d.type = "mcq";
+    d.options = ["الاختيار الأول", "الاختيار الثاني", "الاختيار الثالث", "الاختيار الرابع"];
+    d.answer = 0;
+  } else {
+    d.type = "tf";
+    d.options = ["صح", "خطأ"];
+    d.answer = 0;
+  }
+  render();
+}
+
+function addDraftOption(draftIdx) {
+  if (!isAdmin()) return;
+  const d = state.drafts[draftIdx];
+  if (!d || d.type !== "mcq" || d.options.length >= 6) return;
+  d.options.push(`الاختيار ${d.options.length + 1}`);
+  render();
+}
+
+function removeDraftOption(draftIdx, optIdx) {
+  if (!isAdmin()) return;
+  const d = state.drafts[draftIdx];
+  if (!d || d.type !== "mcq" || d.options.length <= 2) return;
+  d.options.splice(optIdx, 1);
+  if (d.answer >= d.options.length) d.answer = 0;
+  render();
+}
+
+async function saveDraftToSubject(draftIdx) {
+  if (!isAdmin()) return;
+  const draft = state.drafts[draftIdx];
+  if (!draft || !draft.q.trim()) return;
+
+  const subj = getSubjectById(state.importTargetSubject);
+  const examId = state.importTargetExam || (subj && subj.exams[0] ? subj.exams[0].id : "");
+  if (!subj || !examId) {
+    state.statusMsg = "أضف امتحانًا داخل المادة أولاً.";
+    render();
+    return;
+  }
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  const qKey = `${subj.id}::${examId}`;
+  if (!next.customQuestions[qKey]) next.customQuestions[qKey] = [];
+  next.customQuestions[qKey].push({
+    type: draft.type,
+    q: draft.q.trim(),
+    options: draft.options.map(o => o.trim()).filter(Boolean),
+    answer: Number(draft.answer) || 0,
+    note: (draft.note || "").trim()
+  });
+
+  state.drafts.splice(draftIdx, 1);
+  await persistCatalog(next);
+  state.statusMsg = "تمت إضافة السؤال وحفظه في السحابة بنجاح!";
+  render();
+}
+
+async function saveAllDraftsToSubject() {
+  if (!isAdmin()) return;
+  if (!state.drafts.length) return;
+  const subj = getSubjectById(state.importTargetSubject);
+  const examId = state.importTargetExam || (subj && subj.exams[0] ? subj.exams[0].id : "");
+  if (!subj || !examId) {
+    state.statusMsg = "أضف امتحانًا داخل المادة أولاً.";
+    render();
+    return;
+  }
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  const qKey = `${subj.id}::${examId}`;
+  if (!next.customQuestions[qKey]) next.customQuestions[qKey] = [];
+
+  let savedCount = 0;
+  for (const draft of state.drafts) {
+    if (!draft.q || !draft.q.trim()) continue;
+    const cleanOpts = draft.options.map(o => o.trim()).filter(Boolean);
+    if (cleanOpts.length < 2) continue;
+    const safeAns = Number(draft.answer) < cleanOpts.length ? Number(draft.answer) : 0;
+    next.customQuestions[qKey].push({
+      type: draft.type,
+      q: draft.q.trim(),
+      options: cleanOpts,
+      answer: safeAns,
+      note: (draft.note || "").trim()
+    });
+    savedCount++;
+  }
+
+  state.drafts = [];
+  await persistCatalog(next);
+  state.statusMsg = `تم حفظ ${savedCount} سؤال في السحابة بنجاح!`;
+  render();
+}
+
+async function addManualQuestionFromForm() {
+  if (!isAdmin()) return;
+  const q = state.qText.trim();
+  if (!q) {
+    state.statusMsg = "اكتب نص السؤال أولاً.";
+    render();
+    return;
+  }
+
+  const subj = getSubjectById(state.importTargetSubject);
+  const examId = state.importTargetExam || (subj && subj.exams[0] ? subj.exams[0].id : "");
+  if (!subj || !examId) {
+    state.statusMsg = "أضف امتحانًا داخل المادة أولاً.";
+    render();
+    return;
+  }
+
+  let questionObj;
+  if (state.importType === "tf") {
+    questionObj = {
+      type: "tf",
+      q,
+      options: ["صح", "خطأ"],
+      answer: Number(state.tfAns) || 0,
+      note: state.qNote.trim()
+    };
+  } else {
+    const opts = [state.opt0, state.opt1, state.opt2, state.opt3]
+      .map(o => o.trim())
+      .filter(Boolean);
+    if (opts.length < 2) {
+      state.statusMsg = "اكتب اختيارين على الأقل للسؤال الاختياري.";
+      render();
+      return;
+    }
+    const safeAns = Number(state.mcqAns) < opts.length ? Number(state.mcqAns) : 0;
+    questionObj = {
+      type: "mcq",
+      q,
+      options: opts,
+      answer: safeAns,
+      note: state.qNote.trim()
+    };
+  }
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  const qKey = `${subj.id}::${examId}`;
+  if (!next.customQuestions[qKey]) next.customQuestions[qKey] = [];
+  next.customQuestions[qKey].push(questionObj);
+
+  state.qText = "";
+  state.opt0 = "";
+  state.opt1 = "";
+  state.opt2 = "";
+  state.opt3 = "";
+  state.qNote = "";
+  await persistCatalog(next);
+  state.statusMsg = "تم حفظ السؤال في السحابة وإضافته للامتحان وبنك الأسئلة!";
+  render();
+}
+
+function renderNameScreen() {
+  return `
+    <div class="panel" style="max-width:520px; margin:30px auto;">
+      <h2 style="color:var(--primary-text); margin-bottom:10px;">أهلاً بك في المنصة 👋</h2>
+      <p style="color:var(--muted); font-size:14px; margin-bottom:18px; line-height:1.7;">
+        اكتب اسمك الكامل لإرسال طلب الدخول إلى مسؤول المنصة والبدء في المراجعة.
+      </p>
+      ${state.nameError ? `<div class="status-box">${escapeHTML(state.nameError)}</div>` : ""}
+      <div class="field">
+        <label>الاسم</label>
+        <input
+          id="userNameField"
+          type="text"
+          placeholder="اكتب اسمك هنا..."
+          value="${escapeHTML(state.nameInput)}"
+          oninput="state.nameInput = this.value; state.nameError = '';"
+          onkeydown="if(event.key==='Enter'){ event.preventDefault(); submitUserName(); }"
+        >
+      </div>
+      <button id="enterPlatformBtn" type="button" ${state.isSubmittingName ? "disabled" : ""} onclick="submitUserName()">
+        ${state.isSubmittingName ? "جاري الدخول..." : "دخول المنصة"}
+      </button>
+    </div>
+  `;
+}
+
+function renderPendingScreen() {
+  const name = getUserName();
+  const access = evaluateUserAccess(name);
+  const isRejected = access.status === "rejected";
+
+  return `
+    <div class="panel" style="max-width:560px; margin:30px auto; text-align:center;">
+      <div style="font-size:42px; margin-bottom:12px;">${isRejected ? "⛔" : "⏳"}</div>
+      <h2 style="color:var(--primary-text); margin-bottom:10px;">
+        ${isRejected ? "لم تتم الموافقة على الدخول" : `أهلاً بك يا ${escapeHTML(name)}`}
+      </h2>
+      <p style="color:var(--muted); font-size:14px; line-height:1.8; margin-bottom:18px;">
+        ${isRejected
+          ? "تم رفض طلب دخولك من قبل مسؤول المنصة. يمكنك تعديل الاسم أو إعادة إرسال الطلب."
+          : `<span class="pulse-dot"></span> تم إرسال طلب دخولك بنجاح، وفي انتظار موافقة <strong>مسؤول المنصة</strong>. ستفتح لك المنصة تلقائيًا بمجرد الموافقة دون الحاجة لإعادة التحميل.`
+        }
+      </p>
+      <div class="nav-actions">
+        <button type="button" class="btn-secondary" onclick="openNameScreen()">تغيير الاسم</button>
+        <button type="button" onclick="resendAccessRequest()">إعادة إرسال الطلب</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderHome() {
+  const subjects = getSubjectsData();
+  const userName = getUserName();
+  const adminActive = isAdmin();
+  const subjectsCount = subjects.length;
+  const examsCount = getAllExamsCount(subjects);
+  const questionsCount = getAllQuestionsCount(subjects);
+  const pendingCount = adminActive
+    ? (catalogData.accessRequests || []).filter(r => r.status === "pending").length
+    : 0;
+
+  return `
+    <section class="welcome">
+      <h2>أهلاً بك يا ${escapeHTML(userName)} في منصتك التعليمية 👋</h2>
+      <p>
+        هنا تقدر تراجع دروسك وتدخل أي مادة لاختيار الامتحان وحله بدون وقت
+        وتتابع مستواك وتعرف مدى استعدادك للامتحان أنت وأصحابك.
+      </p>
+    </section>
+
+    ${adminActive && pendingCount > 0 ? `
+      <div class="status-box" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <span>يوجد <strong>${pendingCount}</strong> طلب دخول جديد بانتظار موافقتك.</span>
+        <button type="button" style="width:auto; padding:7px 14px; font-size:13px;" onclick="openManage()">مراجعة الطلبات</button>
+      </div>
+    ` : ""}
+
+    <h2 class="section-title">📚 المواد الدراسية</h2>
+
+    <section class="vertical-list">
+      ${subjects.map(s => `
+        <div class="card subject-row-card">
+          <div class="subject-row-info">
+            <div class="emoji">${escapeHTML(s.emoji)}</div>
+            <div>
+              <h3>${escapeHTML(s.title)}</h3>
+              <p>${escapeHTML(s.desc)}</p>
+              <span class="badge">${s.exams.length} امتحان</span>
+            </div>
+          </div>
+          <div class="subject-row-action">
+            <button onclick="openSubject('${escapeHTML(s.id)}')">دخول المادة</button>
+          </div>
+        </div>
+      `).join("")}
+    </section>
+
+    <h2 class="section-title">📊 إحصائيات المنصة</h2>
+
+    <section class="stats">
+      <div class="stat">
+        <strong>${subjectsCount}</strong>
+        <span>المواد</span>
+      </div>
+
+      <div class="stat">
+        <strong>${examsCount}</strong>
+        <span>الامتحانات</span>
+      </div>
+
+      <div class="stat">
+        <strong>${questionsCount}</strong>
+        <span>الأسئلة</span>
+      </div>
+    </section>
+
+    <h2 class="section-title">${adminActive ? "⚙️ إدارة المنصة والخدمات" : "📌 خدمات المنصة"}</h2>
+
+    <section class="grid">
+      ${adminActive ? `
+        <div class="card">
+          <div class="emoji">🛠️</div>
+          <h3>إدارة المنصة والموافقات ${pendingCount > 0 ? `(${pendingCount})` : ""}</h3>
+          <p>وافق على دخول الطلاب (دائمًا أو لمرة واحدة)، وأضف أو عدّل المواد والامتحانات.</p>
+          <button onclick="openManage()">فتح الإدارة</button>
+        </div>
+
+        <div class="card">
+          <div class="emoji">📄</div>
+          <h3>إضافة أسئلة من PDF أو صورة</h3>
+          <p>استخرج أسئلة من ملف PDF أو صور وأضفها للامتحانات.</p>
+          <button onclick="openImport()">إضافة أسئلة</button>
+        </div>
+      ` : ""}
+
+      <div class="card">
+        <div class="emoji">📋</div>
+        <h3>بنك الأسئلة</h3>
+        <p>استعرض الأسئلة التدريبية وتأكد من إجاباتك.</p>
+        <button onclick="openBank()">فتح بنك الأسئلة</button>
+      </div>
+
+      <div class="card">
+        <div class="emoji">🏆</div>
+        <h3>نتائجي</h3>
+        <p>تابع نتائج امتحاناتك السابقة ومستواك.</p>
+        <button onclick="openResults()">عرض النتائج</button>
+      </div>
+    </section>
+  `;
+}
+
+function renderSubjectPage() {
+  const subj = getSubjectById(state.subjectId);
+  if (!subj) return renderHome();
+
+  return `
+    <div class="panel">
+      <div class="panel-header">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <span style="font-size:32px;">${escapeHTML(subj.emoji)}</span>
+          <div>
+            <h2 style="color:var(--sub-heading);">${escapeHTML(subj.title)}</h2>
+            <p style="font-size:13px; color:var(--muted);">${escapeHTML(subj.desc)}</p>
+          </div>
+        </div>
+        <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع للمواد</button>
+      </div>
+
+      <div class="shuffle-options">
+        <label>
+          <input type="checkbox" ${state.shuffleQuestions ? "checked" : ""} onchange="state.shuffleQuestions = this.checked;">
+          <span>خلط ترتيب الأسئلة</span>
+        </label>
+        <label>
+          <input type="checkbox" ${state.shuffleOptions ? "checked" : ""} onchange="state.shuffleOptions = this.checked;">
+          <span>خلط ترتيب الاختيارات</span>
+        </label>
+      </div>
+
+      <h3 style="margin-bottom:14px; color:var(--sub-heading);">اختر الامتحان:</h3>
+
+      ${subj.exams.length === 0
+        ? `<div class="empty-msg">لا توجد امتحانات داخل هذه المادة بعد.</div>`
+        : subj.exams.map((ex, i) => `
+            <div class="exam-list-item">
+              <div>
+                <div style="font-weight:700; font-size:16px; color:var(--text-strong);">${i + 1}. ${escapeHTML(ex.title)}</div>
+                <div style="font-size:13px; color:var(--muted); margin-top:4px;">
+                  عدد الأسئلة: ${ex.questions.length} • بدون وقت محدد
+                </div>
+              </div>
+              <div style="min-width:150px;">
+                <button
+                  ${ex.questions.length === 0 ? "disabled" : ""}
+                  onclick="startExam('${escapeHTML(subj.id)}', '${escapeHTML(ex.id)}')"
+                >
+                  ${ex.questions.length === 0 ? "لا توجد أسئلة" : "بدء الامتحان"}
+                </button>
+              </div>
+            </div>
+          `).join("")
+      }
+    </div>
+  `;
+}
+
+function renderManage() {
+  if (!isAdmin()) return renderHome();
+  const subjects = getSubjectsData();
+  const currentEdit = subjects.find(s => s.id === state.editSubjectId) || subjects[0];
+  const filterSubj = subjects.find(s => s.id === state.manageSubjectFilter) || subjects[0];
+  if (filterSubj && state.manageSubjectFilter !== filterSubj.id) {
+    state.manageSubjectFilter = filterSubj.id;
+  }
+
+  const allRequests = Array.isArray(catalogData.accessRequests) ? catalogData.accessRequests : [];
+  const pendingRequests = allRequests.filter(r => r.status === "pending");
+  const alwaysUsersObj = catalogData.approvedUsers || {};
+  const alwaysKeys = Object.keys(alwaysUsersObj);
+
+  return `
+    <div class="panel">
+      <div class="panel-header">
+        <h2>🛠️ إدارة المنصة والموافقات</h2>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn-secondary" style="width:auto; padding:8px 12px; font-size:13px;" onclick="copyAdminDirectLink()">نسخ رابط الإدارة المباشر</button>
+          <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">الرئيسية</button>
+        </div>
+      </div>
+
+      ${state.manageMsg ? `<div class="status-box">${escapeHTML(state.manageMsg)}</div>` : ""}
+
+      <h3 style="margin-bottom:10px; color:var(--sub-heading);">👥 طلبات الدخول وصلاحيات المستخدمين</h3>
+
+      <div class="shuffle-options" style="justify-content:space-between; align-items:center;">
+        <label>
+          <input type="checkbox" ${catalogData.requireApproval !== false ? "checked" : ""} onchange="toggleRequireApprovalSetting(this.checked)">
+          <span>اشتراط موافقتي قبل دخول أي اسم جديد للمنصة</span>
+        </label>
+      </div>
+
+      <h4 style="margin:12px 0 8px; font-size:14px; color:var(--text-strong);">طلبات بانتظار الموافقة (${pendingRequests.length}):</h4>
+      ${pendingRequests.length === 0
+        ? `<div class="empty-msg" style="padding:12px;">لا توجد طلبات معلقة حاليًا.</div>`
+        : pendingRequests.map(req => `
+            <div class="exam-list-item">
+              <div>
+                <div style="font-weight:700; color:var(--text-strong);">${escapeHTML(req.name)}</div>
+                <div style="font-size:12px; color:var(--muted);">وقت الطلب: ${escapeHTML(req.requestedAt || "")}</div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn-success" style="width:auto; padding:8px 12px; font-size:12px;" onclick="approveAccessRequest('${escapeHTML(req.id)}', 'always')">
+                  موافقة في كل مرة
+                </button>
+                <button type="button" style="width:auto; padding:8px 12px; font-size:12px;" onclick="approveAccessRequest('${escapeHTML(req.id)}', 'once')">
+                  هذه المرة فقط
+                </button>
+                <button type="button" class="btn-danger-outline" style="width:auto; padding:8px 12px; font-size:12px;" onclick="rejectAccessRequest('${escapeHTML(req.id)}')">
+                  رفض
+                </button>
+              </div>
+            </div>
+          `).join("")
+      }
+
+      <h4 style="margin:14px 0 8px; font-size:14px; color:var(--text-strong);">المسموح لهم بالدخول في كل مرة (${alwaysKeys.length}):</h4>
+      ${alwaysKeys.length === 0
+        ? `<div class="empty-msg" style="padding:12px;">لا يوجد مستخدمون مضافون للدخول الدائم بعد.</div>`
+        : alwaysKeys.map(k => {
+            const u = alwaysUsersObj[k];
+            return `
+              <div class="exam-list-item">
+                <div>
+                  <div style="font-weight:700; color:var(--text-strong);">${escapeHTML(u.name || k)}</div>
+                  <div style="font-size:12px; color:var(--muted);">صلاحية: دخول دائم في كل مرة</div>
+                </div>
+                <button type="button" class="btn-danger-outline" style="width:auto; padding:7px 12px; font-size:12px;" onclick="revokeAlwaysApprovedUser('${escapeHTML(k)}')">
+                  إلغاء الدخول الدائم
+                </button>
+              </div>
+            `;
+          }).join("")
+      }
+
+      <hr style="margin:24px 0; border:none; border-top:1px solid var(--border);">
+
+      <h3 style="margin-bottom:12px; color:var(--sub-heading);">تعديل مادة موجودة</h3>
+      <div class="field">
+        <label>اختر المادة لتعديلها:</label>
+        <select style="width:100%;" onchange="handleSelectEditSubject(this.value);">
+          ${subjects.map(s => `
+            <option value="${escapeHTML(s.id)}" ${currentEdit && currentEdit.id === s.id ? "selected" : ""}>${escapeHTML(s.emoji)} ${escapeHTML(s.title)}</option>
+          `).join("")}
+        </select>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>الأيقونة (Emoji)</label>
+          <input type="text" value="${escapeHTML(state.editEmoji)}" oninput="state.editEmoji = this.value;">
+        </div>
+        <div class="field">
+          <label>اسم المادة</label>
+          <input type="text" value="${escapeHTML(state.editTitle)}" oninput="state.editTitle = this.value;">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>وصف المادة</label>
+        <input type="text" value="${escapeHTML(state.editDesc)}" oninput="state.editDesc = this.value;">
+      </div>
+
+      <button class="btn-secondary" onclick="saveEditedSubject()">حفظ تعديلات المادة</button>
+
+      <hr style="margin:24px 0; border:none; border-top:1px solid var(--border);">
+
+      <h3 style="margin-bottom:12px; color:var(--sub-heading);">إضافة مادة جديدة</h3>
+      <div class="form-grid">
+        <div class="field">
+          <label>الأيقونة (Emoji)</label>
+          <input type="text" value="${escapeHTML(state.newSubjEmoji)}" oninput="state.newSubjEmoji = this.value;">
+        </div>
+        <div class="field">
+          <label>اسم المادة الجديدة</label>
+          <input type="text" placeholder="مثال: علم الاجتماع" value="${escapeHTML(state.newSubjTitle)}" oninput="state.newSubjTitle = this.value;">
+        </div>
+      </div>
+      <div class="field">
+        <label>وصف مختصر للمادة</label>
+        <input type="text" placeholder="وصف قصير يظهر تحت اسم المادة..." value="${escapeHTML(state.newSubjDesc)}" oninput="state.newSubjDesc = this.value;">
+      </div>
+      <button onclick="createNewSubject()">إضافة المادة</button>
+
+      <hr style="margin:24px 0; border:none; border-top:1px solid var(--border);">
+
+      <h3 style="margin-bottom:12px; color:var(--sub-heading);">إضافة امتحان جديد داخل مادة</h3>
+      <div class="form-grid">
+        <div class="field">
+          <label>المادة</label>
+          <select style="width:100%;" onchange="state.newExamSubjectId = this.value;">
+            ${subjects.map(s => `
+              <option value="${escapeHTML(s.id)}" ${state.newExamSubjectId === s.id ? "selected" : ""}>${escapeHTML(s.title)}</option>
+            `).join("")}
+          </select>
+        </div>
+        <div class="field">
+          <label>اسم الامتحان</label>
+          <input type="text" placeholder="مثال: امتحان الوحدة الأولى" value="${escapeHTML(state.newExamTitle)}" oninput="state.newExamTitle = this.value;">
+        </div>
+      </div>
+      <button class="btn-success" onclick="createNewExamInSubject()">إضافة الامتحان للمادة</button>
+
+      <hr style="margin:24px 0; border:none; border-top:1px solid var(--border);">
+
+      <h3 style="margin-bottom:12px; color:var(--sub-heading);">إدارة الامتحانات الحالية</h3>
+      <div class="field">
+        <label>اختر المادة لعرض امتحاناتها:</label>
+        <select style="width:100%;" onchange="state.manageSubjectFilter = this.value; render();">
+          ${subjects.map(s => `
+            <option value="${escapeHTML(s.id)}" ${filterSubj && filterSubj.id === s.id ? "selected" : ""}>${escapeHTML(s.emoji)} ${escapeHTML(s.title)}</option>
+          `).join("")}
+        </select>
+      </div>
+
+      ${!filterSubj || filterSubj.exams.length === 0
+        ? `<div class="empty-msg">لا توجد امتحانات في هذه المادة حاليًا.</div>`
+        : filterSubj.exams.map(ex => `
+            <div class="exam-list-item">
+              <div>
+                <div style="font-weight:700; color:var(--text-strong);">${escapeHTML(ex.title)}</div>
+                <div style="font-size:12px; color:var(--muted);">عدد الأسئلة: ${ex.questions.length}</div>
+              </div>
+              <button
+                type="button"
+                class="btn-danger-outline"
+                style="width:auto; padding:8px 14px; font-size:13px;"
+                onclick="removeExamAction('${escapeHTML(filterSubj.id)}', '${escapeHTML(ex.id)}', '${escapeHTML(ex.title)}')"
+              >
+                حذف الامتحان
+              </button>
+            </div>
+          `).join("")
+      }
+
+      <hr style="margin:24px 0; border:none; border-top:1px solid var(--border);">
+
+      <h3 style="margin-bottom:12px; color:var(--sub-heading);">نسخة احتياطية واستيراد بيانات (JSON)</h3>
+      <div class="form-grid">
+        <button class="btn-secondary" onclick="exportPlatformData()">تصدير بيانات المنصة (JSON)</button>
+        <div class="upload-box" style="margin-bottom:0; padding:12px;">
+          <div style="font-size:13px; font-weight:700; margin-bottom:6px;">استيراد ملف بيانات (JSON)</div>
+          <input type="file" accept="application/json,.json" onchange="handleImportData(this)">
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderImport() {
+  if (!isAdmin()) return renderHome();
+  const subjects = getSubjectsData();
+  const currentSubj = subjects.find(s => s.id === state.importTargetSubject) || subjects[0];
+  const examsInSubj = currentSubj ? currentSubj.exams : [];
+  if (currentSubj && (!examsInSubj.some(e => e.id === state.importTargetExam))) {
+    state.importTargetExam = examsInSubj[0] ? examsInSubj[0].id : "";
+  }
+
+  return `
+    <div class="panel">
+      <div class="panel-header">
+        <h2>📄 إضافة أسئلة من ملف PDF أو صورة</h2>
+        <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع</button>
+      </div>
+
+      ${state.statusMsg ? `<div class="status-box">${escapeHTML(state.statusMsg)}</div>` : ""}
+
+      <div class="form-grid">
+        <div class="field">
+          <label>المادة:</label>
+          <select style="width:100%;" onchange="state.importTargetSubject = this.value; const s = getSubjectById(this.value); state.importTargetExam = (s && s.exams[0]) ? s.exams[0].id : ''; render();">
+            ${subjects.map(s => `
+              <option value="${escapeHTML(s.id)}" ${currentSubj && currentSubj.id === s.id ? "selected" : ""}>${escapeHTML(s.title)}</option>
+            `).join("")}
+          </select>
+        </div>
+
+        <div class="field">
+          <label>الامتحان داخل المادة:</label>
+          <select style="width:100%;" onchange="state.importTargetExam = this.value;">
+            ${examsInSubj.map(ex => `
+              <option value="${escapeHTML(ex.id)}" ${state.importTargetExam === ex.id ? "selected" : ""}>${escapeHTML(ex.title)}</option>
+            `).join("")}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="upload-box">
+          <div style="font-size:26px; margin-bottom:6px;">📕</div>
+          <div style="font-weight:700; margin-bottom:8px;">ملف PDF</div>
+          <input type="file" accept="application/pdf" ${state.isExtracting ? "disabled" : ""} onchange="handlePdfUpload(this)">
+        </div>
+
+        <div class="upload-box">
+          <div style="font-size:26px; margin-bottom:6px;">🖼️</div>
+          <div style="font-weight:700; margin-bottom:8px;">صور (OCR)</div>
+          <input type="file" accept="image/*" multiple ${state.isExtracting ? "disabled" : ""} onchange="handleImagesUpload(this)">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>النص المستخرج (يمكنك تعديله أو لصق أي نص هنا):</label>
+        <textarea
+          placeholder="سيظهر هنا النص المستخرج من ملف PDF أو الصور..."
+          oninput="state.extractedText = this.value;"
+        >${escapeHTML(state.extractedText)}</textarea>
+      </div>
+
+      <div class="nav-actions" style="margin-top:10px; margin-bottom:22px;">
+        <button class="btn-secondary" ${state.isExtracting ? "disabled" : ""} onclick="autoParseDrafts()">
+          تحويل النص تلقائيًا إلى مسودات أسئلة
+        </button>
+      </div>
+
+      ${state.drafts.length > 0 ? `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+          <h3 style="color:var(--sub-heading);">المسودات المستخرجة (${state.drafts.length}):</h3>
+          <button class="btn-success" style="width:auto; padding:9px 16px;" onclick="saveAllDraftsToSubject()">
+            حفظ جميع المسودات دفعة واحدة
+          </button>
+        </div>
+        ${state.drafts.map((d, idx) => `
+          <div class="draft-card">
+            <div style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span class="badge">${d.type === "tf" ? "صح / خطأ" : "اختيار من متعدد"}</span>
+              ${d.type === "mcq" && d.options.length < 6 ? `
+                <button class="btn-secondary" style="width:auto; padding:5px 11px; font-size:12px;" onclick="addDraftOption(${idx})">
+                  + إضافة اختيار
+                </button>
+              ` : ""}
+            </div>
+            <div class="field">
+              <label>نص السؤال ${idx + 1}:</label>
+              <input type="text" value="${escapeHTML(d.q)}" oninput="state.drafts[${idx}].q = this.value;">
+            </div>
+            <div class="form-grid">
+              ${d.options.map((opt, oIdx) => `
+                <div class="field">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <label style="margin-bottom:0;">اختيار ${oIdx + 1}:</label>
+                    ${d.type === "mcq" && d.options.length > 2 ? `
+                      <button type="button" class="btn-danger-outline" style="width:auto; padding:2px 8px; font-size:11px;" onclick="removeDraftOption(${idx}, ${oIdx})">حذف</button>
+                    ` : ""}
+                  </div>
+                  <input type="text" value="${escapeHTML(opt)}" oninput="state.drafts[${idx}].options[${oIdx}] = this.value;">
+                </div>
+              `).join("")}
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label>رقم الإجابة الصحيحة:</label>
+                <select style="width:100%;" onchange="state.drafts[${idx}].answer = Number(this.value);">
+                  ${d.options.map((opt, oIdx) => `
+                    <option value="${oIdx}" ${d.answer === oIdx ? "selected" : ""}>الاختيار ${oIdx + 1}</option>
+                  `).join("")}
+                </select>
+              </div>
+              <div class="field">
+                <label>شرح مختصر (اختياري):</label>
+                <input type="text" value="${escapeHTML(d.note || "")}" oninput="state.drafts[${idx}].note = this.value;">
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn-success" style="width:auto; padding:9px 16px;" onclick="saveDraftToSubject(${idx})">حفظ السؤال في الامتحان</button>
+              <button class="btn-secondary" style="width:auto; padding:9px 14px;" onclick="toggleDraftType(${idx})">
+                تبديل النوع (${d.type === "tf" ? "صح/خطأ ← اختياري" : "اختياري ← صح/خطأ"})
+              </button>
+              <button class="btn-danger-outline" style="width:auto; padding:9px 14px;" onclick="state.drafts.splice(${idx}, 1); render();">حذف المسودة</button>
+            </div>
+          </div>
+        `).join("")}
+      ` : ""}
+
+      <hr style="margin:22px 0; border:none; border-top:1px solid var(--border);">
+
+      <h3 style="margin-bottom:12px; color:var(--sub-heading);">أو أضف سؤالاً مباشرًا:</h3>
+
+      <div class="field">
+        <label>نوع السؤال:</label>
+        <select style="width:100%;" onchange="state.importType = this.value; render();">
+          <option value="mcq" ${state.importType === "mcq" ? "selected" : ""}>اختيار من متعدد</option>
+          <option value="tf" ${state.importType === "tf" ? "selected" : ""}>صح أو خطأ</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>نص السؤال:</label>
+        <input type="text" placeholder="اكتب أو الصق السؤال هنا..." value="${escapeHTML(state.qText)}" oninput="state.qText = this.value;">
+      </div>
+
+      ${state.importType === "tf" ? `
+        <div class="field">
+          <label>الإجابة الصحيحة:</label>
+          <select style="width:100%;" onchange="state.tfAns = Number(this.value);">
+            <option value="0" ${state.tfAns === 0 ? "selected" : ""}>صح</option>
+            <option value="1" ${state.tfAns === 1 ? "selected" : ""}>خطأ</option>
+          </select>
+        </div>
+      ` : `
+        <div class="form-grid">
+          <div class="field"><label>الاختيار الأول</label><input type="text" value="${escapeHTML(state.opt0)}" oninput="state.opt0 = this.value;"></div>
+          <div class="field"><label>الاختيار الثاني</label><input type="text" value="${escapeHTML(state.opt1)}" oninput="state.opt1 = this.value;"></div>
+          <div class="field"><label>الاختيار الثالث (اختياري)</label><input type="text" value="${escapeHTML(state.opt2)}" oninput="state.opt2 = this.value;"></div>
+          <div class="field"><label>الاختيار الرابع (اختياري)</label><input type="text" value="${escapeHTML(state.opt3)}" oninput="state.opt3 = this.value;"></div>
+        </div>
+        <div class="field">
+          <label>الإجابة الصحيحة:</label>
+          <select style="width:100%;" onchange="state.mcqAns = Number(this.value);">
+            <option value="0" ${state.mcqAns === 0 ? "selected" : ""}>الاختيار الأول</option>
+            <option value="1" ${state.mcqAns === 1 ? "selected" : ""}>الاختيار الثاني</option>
+            <option value="2" ${state.mcqAns === 2 ? "selected" : ""}>الاختيار الثالث</option>
+            <option value="3" ${state.mcqAns === 3 ? "selected" : ""}>الاختيار الرابع</option>
+          </select>
+        </div>
+      `}
+
+      <div class="field">
+        <label>شرح / ملاحظة بعد الحل (اختياري):</label>
+        <input type="text" placeholder="مثال: السبب لأن..." value="${escapeHTML(state.qNote)}" oninput="state.qNote = this.value;">
+      </div>
+
+      <button onclick="addManualQuestionFromForm()">إضافة السؤال للامتحان</button>
+    </div>
+  `;
+}
+
+function renderExam() {
+  const subj = getSubjectById(state.subjectId);
+  const exam = getExamById(state.subjectId, state.examId);
+  const qs = state.sessionQuestions.length ? state.sessionQuestions : (exam ? exam.questions : []);
+  if (!subj || !exam || !qs.length) return renderHome();
+
+  const qItem = qs[state.currentIndex];
+  const selected = state.answers[state.currentIndex];
+  const answeredCount = Object.keys(state.answers).length;
+  const percentDone = Math.round((answeredCount / qs.length) * 100);
+  const firstUnansweredIdx = qs.findIndex((_, i) => state.answers[i] === undefined);
+  const isLast = state.currentIndex === qs.length - 1;
+
+  return `
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <span class="badge">${escapeHTML(subj.title)}</span>
+          <h2 style="margin-top:8px; color:var(--sub-heading);">${escapeHTML(exam.title)}</h2>
+        </div>
+        <div style="text-align:left; font-size:13px; color:var(--muted);">
+          <div>سؤال ${state.currentIndex + 1} من ${qs.length}</div>
+          <div>تمت الإجابة على ${answeredCount} من ${qs.length}</div>
+          <div style="color:var(--primary); font-weight:700;">الوقت: مفتوح (بدون مؤقت)</div>
+        </div>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-meta">
+          <span>نسبة الإنجاز: ${percentDone}%</span>
+          ${firstUnansweredIdx !== -1 ? `
+            <button type="button" class="btn-secondary" style="width:auto; padding:4px 10px; font-size:12px;" onclick="jumpToFirstUnanswered()">
+              أول سؤال لم يُحل (رقم ${firstUnansweredIdx + 1})
+            </button>
+          ` : `<span style="color:#16a34a; font-weight:700;">تمت إجابة كل الأسئلة</span>`}
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" style="width:${percentDone}%;"></div>
+        </div>
+      </div>
+
+      <div class="q-navigator">
+        ${qs.map((_, idx) => {
+          const isCurrent = idx === state.currentIndex;
+          const isAnswered = state.answers[idx] !== undefined;
+          const cls = isCurrent ? "current" : (isAnswered ? "answered" : "");
+          return `<button type="button" class="q-dot ${cls}" onclick="goToQuestion(${idx})">${idx + 1}</button>`;
+        }).join("")}
+      </div>
+
+      <div class="question-box">
+        <div class="question-text">${escapeHTML(qItem.q)}</div>
+        <div class="options">
+          ${qItem.options.map((opt, idx) => `
+            <label class="option-label ${selected === idx ? "selected" : ""}">
+              <input
+                type="radio"
+                name="q_${state.currentIndex}"
+                ${selected === idx ? "checked" : ""}
+                onchange="selectAnswer(${state.currentIndex}, ${idx})"
+              >
+              <span>${escapeHTML(opt)}</span>
+            </label>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="nav-actions">
+        <button class="btn-secondary" onclick="prevQuestion()" ${state.currentIndex === 0 ? "disabled" : ""}>
+          السابق
+        </button>
+        ${!isLast
+          ? `<button onclick="nextQuestion()">التالي</button>`
+          : `<button onclick="finishExam()">إنهاء وعرض النتيجة</button>`
+        }
+      </div>
+
+      ${!isLast ? `
+        <div style="margin-top:12px; text-align:center;">
+          <button class="btn-secondary" style="width:auto; padding:8px 16px; font-size:13px;" onclick="finishExam()">
+            إنهاء الامتحان الآن
+          </button>
+        </div>
+      ` : ""}
+    </div>
+  `;
+}
+
+function renderResult() {
+  const res = state.lastResult;
+  if (!res) return renderHome();
+
+  return `
+    <div class="panel">
+      <div class="result-summary">
+        <span class="badge">${escapeHTML(res.subjectTitle)}</span>
+        <h2 style="margin-top:10px; color:var(--text-strong);">نتيجة الامتحان${res.studentName ? ` — ${escapeHTML(res.studentName)}` : ""}</h2>
+        <div class="score-big">${res.score} / ${res.total}</div>
+        <div style="font-size:16px; font-weight:700; color:var(--text);">النسبة: ${res.percent}%</div>
+      </div>
+
+      <h3 style="margin-bottom:14px; color:var(--text-strong);">مراجعة الإجابات:</h3>
+
+      ${res.details.map((d, idx) => {
+        const userText = d.userAns !== null ? d.options[d.userAns] : "لم يتم اختيار إجابة";
+        const correctText = d.options[d.correctAns];
+        return `
+          <div class="review-card ${d.isCorrect ? "correct" : "wrong"}">
+            <div style="font-weight:700; margin-bottom:6px;">
+              ${d.isCorrect ? "✅" : "❌"} السؤال ${idx + 1}: ${escapeHTML(d.q)}
+            </div>
+            <div style="font-size:13px; margin-bottom:4px;">
+              <strong>إجابتك:</strong> ${escapeHTML(userText)}
+            </div>
+            ${!d.isCorrect ? `
+              <div style="font-size:13px; color:#166534; margin-bottom:4px;">
+                <strong>الإجابة الصحيحة:</strong> ${escapeHTML(correctText)}
+              </div>
+            ` : ""}
+            ${d.note ? `<div style="font-size:12px; color:#475569; margin-top:6px;">💡 ${escapeHTML(d.note)}</div>` : ""}
+          </div>
+        `;
+      }).join("")}
+
+      <div class="nav-actions">
+        <button onclick="startExam('${escapeHTML(state.subjectId)}', '${escapeHTML(state.examId)}')">إعادة المحاولة</button>
+        <button class="btn-secondary" onclick="openSubject('${escapeHTML(state.subjectId)}')">امتحانات المادة</button>
+        <button class="btn-secondary" onclick="showHome()">الرئيسية</button>
+      </div>
+    </div>
+  `;
+}
+
+function getAllBankItems() {
+  const subjects = getSubjectsData();
+  const allItems = [];
+  subjects.forEach(subj => {
+    subj.exams.forEach(exam => {
+      exam.questions.forEach((q, idx) => {
+        allItems.push({
+          key: `${subj.id}_${exam.id}_${q.__source}_${q.__index}_${idx}`,
+          subjectId: subj.id,
+          subjectTitle: subj.title,
+          examId: exam.id,
+          ...q
+        });
+      });
+    });
+  });
+  return allItems;
+}
+
+function getFilteredBankItems() {
+  const allItems = getAllBankItems();
+  return allItems.filter(item => {
+    const matchSubj = state.bankSubject === "all" || item.subjectId === state.bankSubject;
+    const term = state.bankSearch.trim().toLowerCase();
+    const matchText = !term || item.q.toLowerCase().includes(term);
+    return matchSubj && matchText;
+  });
+}
+
+function renderEditBankForm(item) {
+  const ansOptions = state.editQType === "tf"
+    ? ["صح", "خطأ"]
+    : state.editQOpts.map((o, i) => o.trim() ? `الاختيار ${i + 1}: ${o.trim()}` : `الاختيار ${i + 1}`);
+
+  return `
+    <div class="draft-card" style="margin-top:12px;">
+      <div class="field">
+        <label>نوع السؤال:</label>
+        <select style="width:100%;" onchange="state.editQType = this.value; if(this.value==='tf'){state.editQAns = 0;} updateBankResultsDOM();">
+          <option value="mcq" ${state.editQType === "mcq" ? "selected" : ""}>اختيار من متعدد</option>
+          <option value="tf" ${state.editQType === "tf" ? "selected" : ""}>صح أو خطأ</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>نص السؤال:</label>
+        <input type="text" value="${escapeHTML(state.editQText)}" oninput="state.editQText = this.value;">
+      </div>
+      ${state.editQType === "tf" ? `
+        <div class="field">
+          <label>الإجابة الصحيحة:</label>
+          <select style="width:100%;" onchange="state.editQAns = Number(this.value);">
+            <option value="0" ${Number(state.editQAns) === 0 ? "selected" : ""}>صح</option>
+            <option value="1" ${Number(state.editQAns) === 1 ? "selected" : ""}>خطأ</option>
+          </select>
+        </div>
+      ` : `
+        <div class="form-grid">
+          ${[0, 1, 2, 3].map(oIdx => `
+            <div class="field">
+              <label>اختيار ${oIdx + 1}${oIdx > 1 ? " (اختياري)" : ""}</label>
+              <input type="text" value="${escapeHTML(state.editQOpts[oIdx] || "")}" oninput="state.editQOpts[${oIdx}] = this.value; updateBankResultsDOM();">
+            </div>
+          `).join("")}
+        </div>
+        <div class="field">
+          <label>الإجابة الصحيحة:</label>
+          <select style="width:100%;" onchange="state.editQAns = Number(this.value);">
+            ${ansOptions.map((lbl, i) => `
+              <option value="${i}" ${Number(state.editQAns) === i ? "selected" : ""}>${escapeHTML(lbl)}</option>
+            `).join("")}
+          </select>
+        </div>
+      `}
+      <div class="field">
+        <label>شرح / ملاحظة (اختياري):</label>
+        <input type="text" value="${escapeHTML(state.editQNote)}" oninput="state.editQNote = this.value;">
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn-success" style="width:auto; padding:8px 16px;" onclick="saveEditBankQuestion('${escapeHTML(item.key)}')">حفظ التعديل</button>
+        <button type="button" class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="cancelEditBankQuestion()">إلغاء</button>
+      </div>
+    </div>
+  `;
+}
+
+function updateBankResultsDOM() {
+  const container = document.getElementById("bankResultsList");
+  const countEl = document.getElementById("bankCountBadge");
+  if (!container) return;
+
+  const filtered = getFilteredBankItems();
+  const adminActive = isAdmin();
+  if (countEl) countEl.textContent = `📋 بنك الأسئلة (${filtered.length})`;
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<div class="empty-msg">لا توجد أسئلة مطابقة للبحث الحالي.</div>`;
+    return;
+  }
+
+  container.innerHTML = filtered.map((item, i) => {
+    const shown = !!state.revealedNotes[item.key];
+    const isEditing = adminActive && state.editingBankKey === item.key;
+    return `
+      <div class="bank-item">
+        <span class="badge">${escapeHTML(item.subjectTitle)}</span>
+        <div class="bank-q">${i + 1}. ${escapeHTML(item.q)}</div>
+        <ul class="bank-opts">
+          ${item.options.map(opt => `<li>• ${escapeHTML(opt)}</li>`).join("")}
+        </ul>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn-secondary" style="width:auto; padding:8px 14px; font-size:13px;" onclick="toggleBankAnswer('${escapeHTML(item.key)}')">
+            ${shown ? "إخفاء الإجابة" : "إظهار الإجابة"}
+          </button>
+          ${adminActive ? `
+            <button type="button" class="btn-secondary" style="width:auto; padding:8px 14px; font-size:13px;" onclick="startEditBankQuestion('${escapeHTML(item.key)}')">
+              تعديل
+            </button>
+            <button type="button" class="btn-danger-outline" style="width:auto; padding:8px 14px; font-size:13px;" onclick="deleteBankQuestion('${escapeHTML(item.key)}')">
+              حذف
+            </button>
+          ` : ""}
+        </div>
+        ${shown ? `
+          <div class="answer-box">
+            <strong>الإجابة الصحيحة:</strong> ${escapeHTML(item.options[item.answer] ?? "")}
+            ${item.note ? `<div style="margin-top:4px;">${escapeHTML(item.note)}</div>` : ""}
+          </div>
+        ` : ""}
+        ${isEditing ? renderEditBankForm(item) : ""}
+      </div>
+    `;
+  }).join("");
+}
+
+function renderBank() {
+  const subjects = getSubjectsData();
+  const initialCount = getFilteredBankItems().length;
+
+  setTimeout(updateBankResultsDOM, 0);
+
+  return `
+    <div class="panel">
+      <div class="panel-header">
+        <h2 id="bankCountBadge">📋 بنك الأسئلة (${initialCount})</h2>
+        <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع</button>
+      </div>
+
+      <div class="filters">
+        <select onchange="state.bankSubject = this.value; updateBankResultsDOM();">
+          <option value="all" ${state.bankSubject === "all" ? "selected" : ""}>كل المواد</option>
+          ${subjects.map(s => `
+            <option value="${escapeHTML(s.id)}" ${state.bankSubject === s.id ? "selected" : ""}>${escapeHTML(s.title)}</option>
+          `).join("")}
+        </select>
+
+        <input
+          type="search"
+          placeholder="ابحث بكلمة في نص السؤال..."
+          value="${escapeHTML(state.bankSearch)}"
+          oninput="state.bankSearch = this.value; updateBankResultsDOM();"
+        >
+      </div>
+
+      <div id="bankResultsList"></div>
+    </div>
+  `;
+}
+
+function renderResults() {
+  const history = getResultsHistory();
+
+  return `
+    <div class="panel">
+      <div class="panel-header">
+        <h2>🏆 نتائجي (${history.length})</h2>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          ${history.length ? `<button class="btn-danger-outline" style="width:auto; padding:8px 12px; font-size:13px;" onclick="clearResultsHistory()">مسح السجل</button>` : ""}
+          <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع</button>
+        </div>
+      </div>
+
+      ${history.length === 0
+        ? `<div class="empty-msg">لم تحل أي امتحان بعد. ادخل أي مادة وابدأ التدريب!</div>`
+        : history.map(item => `
+            <div class="history-item">
+              <div>
+                <span class="badge">${escapeHTML(item.subjectTitle)}</span>
+                <div style="font-weight:700; margin-top:6px; color:var(--text-strong);">${escapeHTML(item.examTitle)}</div>
+                <div style="font-size:12px; color:var(--muted); margin-top:2px;">
+                  ${item.studentName ? `${escapeHTML(item.studentName)} • ` : ""}${escapeHTML(item.date)}
+                </div>
+              </div>
+              <div style="text-align:left;">
+                <div style="font-size:18px; font-weight:800; color:var(--primary);">${item.score} / ${item.total}</div>
+                <div style="font-size:13px; color:var(--muted);">${item.percent}%</div>
+              </div>
+            </div>
+          `).join("")
+      }
+    </div>
+  `;
+}
+
+function render() {
+  const app = document.getElementById("app");
+  const headerActions = document.getElementById("headerActions");
+  const homeBtn = document.getElementById("homeBtn");
+  const adminBadge = document.getElementById("adminBadge");
+
+  applyTheme();
+
+  if (state.view === "name") {
+    headerActions.style.display = "none";
+    app.innerHTML = renderNameScreen();
+    const btn = document.getElementById("enterPlatformBtn");
+    if (btn) btn.addEventListener("click", submitUserName);
+    return;
+  }
+
+  const adminActive = isAdmin();
+  headerActions.style.display = "flex";
+  homeBtn.style.display = (state.view === "home" || state.view === "pending") ? "none" : "inline-block";
+  adminBadge.style.display = adminActive ? "inline-block" : "none";
+
+  if (state.view === "pending") app.innerHTML = renderPendingScreen();
+  else if (state.view === "subject") app.innerHTML = renderSubjectPage();
+  else if (state.view === "exam") app.innerHTML = renderExam();
+  else if (state.view === "result") app.innerHTML = renderResult();
+  else if (state.view === "bank") app.innerHTML = renderBank();
+  else if (state.view === "results") app.innerHTML = renderResults();
+  else if (state.view === "manage") app.innerHTML = renderManage();
+  else if (state.view === "import") app.innerHTML = renderImport();
+  else app.innerHTML = renderHome();
+}
+
+Object.assign(window, {
+  submitUserName,
+  resendAccessRequest,
+  openNameScreen,
+  approveAccessRequest,
+  rejectAccessRequest,
+  revokeAlwaysApprovedUser,
+  toggleRequireApprovalSetting,
+  copyAdminDirectLink,
+  toggleDarkMode,
+  showHome,
+  openSubject,
+  startExam,
+  goToQuestion,
+  jumpToFirstUnanswered,
+  openBank,
+  openResults,
+  openManage,
+  openImport,
+  selectAnswer,
+  nextQuestion,
+  prevQuestion,
+  finishExam,
+  toggleBankAnswer,
+  startEditBankQuestion,
+  cancelEditBankQuestion,
+  saveEditBankQuestion,
+  deleteBankQuestion,
+  handleSelectEditSubject,
+  saveEditedSubject,
+  createNewSubject,
+  createNewExamInSubject,
+  removeExamAction,
+  exportPlatformData,
+  handleImportData,
+  handlePdfUpload,
+  handleImagesUpload,
+  autoParseDrafts,
+  toggleDraftType,
+  addDraftOption,
+  removeDraftOption,
+  saveDraftToSubject,
+  saveAllDraftsToSubject,
+  addManualQuestionFromForm
+});
+
+initDefaultView();
+render();
+initCloudCatalog();
+</script>
+
+</body>
+</html>
