@@ -359,16 +359,6 @@ body.dark .btn-danger-outline:hover:not(:disabled) {
   font-weight: 700;
 }
 
-.badge-warn {
-  background: #fef3c7;
-  color: #92400e;
-}
-
-.badge-ok {
-  background: #dcfce7;
-  color: #166534;
-}
-
 .shuffle-options {
   display: flex;
   flex-wrap: wrap;
@@ -1225,7 +1215,7 @@ async function initCloudCatalog() {
         }
       }
 
-      if (state.view !== "exam" && state.view !== "import") {
+      if (state.view !== "exam" && state.view !== "import" && state.view !== "manage") {
         render();
       }
     }
@@ -1897,25 +1887,35 @@ async function saveEditedSubject() {
     desc: state.editDesc.trim()
   };
   await persistCatalog(next);
-  state.manageMsg = "تم حفظ تعديلات المادة في السحابة بنجاح.";
+  state.manageMsg = "تم حفظ تعديلات المادة بنجاح.";
   render();
 }
 
 async function createNewSubject() {
   if (!isAdmin()) return;
-  const title = state.newSubjTitle.trim();
+
+  const emojiEl = document.getElementById("newSubjEmojiInput");
+  const titleEl = document.getElementById("newSubjTitleInput");
+  const descEl = document.getElementById("newSubjDescInput");
+
+  const emoji = ((emojiEl ? emojiEl.value : state.newSubjEmoji) || "📌").trim() || "📌";
+  const title = ((titleEl ? titleEl.value : state.newSubjTitle) || "").trim();
+  const desc = ((descEl ? descEl.value : state.newSubjDesc) || "").trim() || "مادة دراسية مضافة حديثًا.";
+
   if (!title) {
     state.manageMsg = "اكتب اسم المادة الجديدة أولاً.";
     render();
     return;
   }
+
   const id = "subj_" + Date.now();
   const next = JSON.parse(JSON.stringify(catalogData));
+  if (!Array.isArray(next.extraSubjects)) next.extraSubjects = [];
   next.extraSubjects.push({
     id,
-    emoji: state.newSubjEmoji.trim() || "📌",
+    emoji,
     title,
-    desc: state.newSubjDesc.trim() || "مادة دراسية مضافة حديثًا.",
+    desc,
     exams: [
       {
         id: "exam_" + Date.now(),
@@ -1924,15 +1924,21 @@ async function createNewSubject() {
       }
     ]
   });
-  await persistCatalog(next);
+
+  state.newSubjEmoji = emoji;
   state.newSubjTitle = "";
   state.newSubjDesc = "";
   state.editSubjectId = id;
   state.manageSubjectFilter = id;
   state.editTitle = title;
-  state.editEmoji = state.newSubjEmoji.trim() || "📌";
-  state.editDesc = "مادة دراسية مضافة حديثًا.";
-  state.manageMsg = `تمت إضافة مادة «${title}» وحفظها في السحابة.`;
+  state.editEmoji = emoji;
+  state.editDesc = desc;
+  state.manageMsg = `جاري حفظ مادة «${title}»...`;
+  render();
+
+  await persistCatalog(next);
+  const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
+  state.manageMsg = `تمت إضافة مادة «${title}» (${syncText}).`;
   render();
 }
 
@@ -2717,18 +2723,18 @@ function renderManage() {
       <div class="form-grid">
         <div class="field">
           <label>الأيقونة (Emoji)</label>
-          <input type="text" value="${escapeHTML(state.newSubjEmoji)}" oninput="state.newSubjEmoji = this.value;">
+          <input id="newSubjEmojiInput" type="text" value="${escapeHTML(state.newSubjEmoji)}" oninput="state.newSubjEmoji = this.value;">
         </div>
         <div class="field">
           <label>اسم المادة الجديدة</label>
-          <input type="text" placeholder="مثال: علم الاجتماع" value="${escapeHTML(state.newSubjTitle)}" oninput="state.newSubjTitle = this.value;">
+          <input id="newSubjTitleInput" type="text" placeholder="مثال: علم الاجتماع" value="${escapeHTML(state.newSubjTitle)}" oninput="state.newSubjTitle = this.value;">
         </div>
       </div>
       <div class="field">
         <label>وصف مختصر للمادة</label>
-        <input type="text" placeholder="وصف قصير يظهر تحت اسم المادة..." value="${escapeHTML(state.newSubjDesc)}" oninput="state.newSubjDesc = this.value;">
+        <input id="newSubjDescInput" type="text" placeholder="وصف قصير يظهر تحت اسم المادة..." value="${escapeHTML(state.newSubjDesc)}" oninput="state.newSubjDesc = this.value;">
       </div>
-      <button onclick="createNewSubject()">إضافة المادة</button>
+      <button type="button" onclick="createNewSubject()">إضافة المادة</button>
 
       <hr style="margin:24px 0; border:none; border-top:1px solid var(--border);">
 
