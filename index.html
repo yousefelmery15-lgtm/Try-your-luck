@@ -155,6 +155,69 @@ header p {
   font-size: 14px;
 }
 
+.greeting-toast-card {
+  max-width: 660px;
+  margin: 24px auto;
+  background: var(--surface);
+  border: 1.5px solid #bfdbfe;
+  border-radius: 22px;
+  padding: 28px 24px;
+  text-align: right;
+  box-shadow: 0 18px 45px rgba(37, 99, 235, 0.22), 0 6px 18px rgba(15, 23, 42, 0.12);
+}
+
+body.dark .greeting-toast-card {
+  border-color: #2563eb;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), 0 0 24px rgba(59, 130, 246, 0.2);
+}
+
+.greeting-badge {
+  display: inline-block;
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  margin-bottom: 14px;
+}
+
+.greeting-body {
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.9;
+  color: var(--text-strong);
+  white-space: pre-line;
+  min-height: 140px;
+  margin-bottom: 16px;
+}
+
+.greeting-author {
+  text-align: center;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--primary-text);
+  margin: 14px 0 20px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+  min-height: 44px;
+}
+
+.type-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1.15em;
+  background: var(--primary);
+  margin-right: 3px;
+  vertical-align: -2px;
+  animation: blinkCursor .75s infinite;
+}
+
+@keyframes blinkCursor {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
 .section-title {
   font-size: 19px;
   margin: 25px 0 15px;
@@ -807,15 +870,24 @@ if (window.pdfjsLib) {
     "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 }
 
-const ADMIN_ALIASES = [
+const EXACT_OWNER_NAMES = [
   "يوسف السيد الميرى",
   "يوسف السيد الميري",
-  "يوسف الميرى",
-  "يوسف الميري",
-  "يوسف السيد",
-  "yousef elmiry",
-  "yousef elsayed"
+  "yousef elmiry"
 ];
+
+const YOUSSEF_WELCOME_BODY =
+`ازيكم يخواتى طلبة اساسى خاصة عاملين اى 😉
+يارب تكونو بخير و فى افضل الأحوال ❤️
+اهلا ببكم ف منصتى المتواضعة 😁 المنصة اللى خدت منى شغل تلت ايام عشان تطلع بالشكل دا ويارب تعجبكم 😍
+الفكرة جاتلى وانا بحل امتحانات سنين سابقة ف الورق الكحيان دا اللى متصور ب تلفون ارضى دى 
+قولت لى معملش منصة احط فيها الأسئلة ومنها اوفر ع نفسى وعلى اصحابى ف بدات فيها والحمد لله خلصتها ومدام بتقرأو الرسالة دى دلوقتى يبقى انا نجحتتتت 😂😋
+حل يعم واتبسط وسيبك من الpdfااات والصور الكتير اللى جابولنا اكتئاب دول 🥲
+انا هحط اول مادة علينا وان شاء الله لو عجبتكو نعمل باقى المواد 
+ولو حد عنده اى اضافة يبعتهالى ف صندوق الاقتراحات 
+وجرب حظك قبل الإمتحان 😉`;
+
+const YOUSSEF_WELCOME_AUTHOR = "إعداد يوسف السيد الميري";
 
 const firebaseConfig = {
   apiKey: "AIzaSyD04XayVPqQBBa7Q1psJlBkp-7Loa_SVJI",
@@ -975,7 +1047,9 @@ const SESSION_REQ_KEY = "try_luck_session_req_v1";
 const RESULTS_KEY = "try_luck_exam_results_v1";
 const CATALOG_CACHE_KEY = "try_luck_catalog_cache_v2";
 const THEME_KEY = "try_luck_theme_v1";
-const OWNER_PINNED_KEY = "try_luck_owner_pinned_v1";
+const OWNER_DEVICE_LOCAL_KEY = "try_luck_owner_device_v1";
+
+let greetingTimerId = null;
 
 function normalizeName(name) {
   return String(name || "")
@@ -987,13 +1061,10 @@ function normalizeName(name) {
     .replace(/\s+/g, " ");
 }
 
-function isOwnerName(name) {
+function isExactOwnerName(name) {
   const norm = normalizeName(name);
   if (!norm) return false;
-  return ADMIN_ALIASES.some(alias => {
-    const a = normalizeName(alias);
-    return norm === a || norm.startsWith(a);
-  });
+  return EXACT_OWNER_NAMES.some(alias => norm === normalizeName(alias));
 }
 
 function getDeviceId() {
@@ -1029,7 +1100,7 @@ function checkUrlAdminFlag() {
   try {
     const params = new URLSearchParams(window.location.search);
     if (params.get("admin") === "yousef") {
-      localStorage.setItem(OWNER_PINNED_KEY, "1");
+      localStorage.setItem(OWNER_DEVICE_LOCAL_KEY, getDeviceId());
       if (!getUserName()) {
         setUserName("يوسف السيد الميرى");
       }
@@ -1038,14 +1109,25 @@ function checkUrlAdminFlag() {
 }
 
 function isAdmin() {
+  const currentName = getUserName();
+  if (!isExactOwnerName(currentName)) return false;
+
+  const myDev = getDeviceId();
+  const cloudOwnerDev = catalogData.adminDeviceId || "";
+  let localOwnerDev = "";
   try {
-    if (localStorage.getItem(OWNER_PINNED_KEY) === "1") return true;
+    localOwnerDev = localStorage.getItem(OWNER_DEVICE_LOCAL_KEY) || "";
   } catch {}
-  return isOwnerName(getUserName());
+
+  if (!cloudOwnerDev) {
+    return localOwnerDev === myDev || !localOwnerDev;
+  }
+  return cloudOwnerDev === myDev;
 }
 
 function defaultCatalogData() {
   return {
+    adminDeviceId: "",
     subjectOverrides: {},
     extraSubjects: [],
     extraExams: {},
@@ -1055,7 +1137,8 @@ function defaultCatalogData() {
     questionOverrides: {},
     requireApproval: true,
     approvedUsers: {},
-    accessRequests: []
+    accessRequests: [],
+    suggestions: []
   };
 }
 
@@ -1096,7 +1179,7 @@ async function persistCatalog(nextCatalog) {
 
 function evaluateUserAccess(name) {
   if (!name) return { allowed: false, status: "none" };
-  if (isOwnerName(name) || isAdmin()) return { allowed: true, status: "owner" };
+  if (isExactOwnerName(name) && isAdmin()) return { allowed: true, status: "owner" };
   if (catalogData.requireApproval === false) return { allowed: true, status: "open" };
 
   const norm = normalizeName(name);
@@ -1189,7 +1272,7 @@ async function initCloudCatalog() {
       state.view = "pending";
     }
   }
-  render();
+  if (state.view !== "greeting") render();
 
   onSnapshot(catalogDocRef, (docSnap) => {
     if (!docSnap.exists()) return;
@@ -1208,14 +1291,14 @@ async function initCloudCatalog() {
           render();
           return;
         }
-        if (!access.allowed && state.view !== "name" && state.view !== "pending") {
+        if (!access.allowed && state.view !== "name" && state.view !== "pending" && state.view !== "greeting") {
           state.view = "pending";
           render();
           return;
         }
       }
 
-      if (state.view !== "exam" && state.view !== "import" && state.view !== "manage") {
+      if (state.view !== "exam" && state.view !== "import" && state.view !== "manage" && state.view !== "greeting") {
         render();
       }
     }
@@ -1255,9 +1338,6 @@ function getUserName() {
 function setUserName(name) {
   try {
     localStorage.setItem(USER_NAME_KEY, name.trim());
-    if (isOwnerName(name)) {
-      localStorage.setItem(OWNER_PINNED_KEY, "1");
-    }
   } catch {}
 }
 
@@ -1354,6 +1434,11 @@ function buildSessionQuestions(rawQuestions, shuffleQ, shuffleOpts) {
 
 let state = {
   view: "name",
+  nextViewAfterGreeting: "home",
+  greetingName: "",
+  greetingTypedBody: "",
+  greetingTypedAuthor: "",
+  greetingDone: false,
   subjectId: null,
   examId: null,
   sessionQuestions: [],
@@ -1371,6 +1456,9 @@ let state = {
   editQOpts: ["", "", "", ""],
   editQAns: 0,
   editQNote: "",
+  suggestionText: "",
+  suggestionMsg: "",
+  isSendingSuggestion: false,
   nameInput: "",
   nameError: "",
   isSubmittingName: false,
@@ -1401,6 +1489,68 @@ let state = {
   mcqAns: 0,
   qNote: ""
 };
+
+function clearGreetingTimer() {
+  if (greetingTimerId) {
+    clearInterval(greetingTimerId);
+    greetingTimerId = null;
+  }
+}
+
+function startGreetingTypewriter(userName, targetView) {
+  clearGreetingTimer();
+  state.view = "greeting";
+  state.greetingName = userName;
+  state.nextViewAfterGreeting = targetView;
+  state.greetingTypedBody = "";
+  state.greetingTypedAuthor = "";
+  state.greetingDone = false;
+  render();
+
+  const bodyText = YOUSSEF_WELCOME_BODY;
+  const authorText = YOUSSEF_WELCOME_AUTHOR;
+  let bPos = 0;
+  let aPos = 0;
+
+  greetingTimerId = setInterval(() => {
+    if (bPos < bodyText.length) {
+      bPos += 1;
+      state.greetingTypedBody = bodyText.slice(0, bPos);
+      const bodyEl = document.getElementById("greetingBodyText");
+      if (bodyEl) {
+        bodyEl.innerHTML = `${escapeHTML(state.greetingTypedBody)}<span class="type-cursor"></span>`;
+      }
+      return;
+    }
+
+    const bodyEl = document.getElementById("greetingBodyText");
+    if (bodyEl) bodyEl.textContent = bodyText;
+
+    if (aPos < authorText.length) {
+      aPos++;
+      state.greetingTypedAuthor = authorText.slice(0, aPos);
+      const authorEl = document.getElementById("greetingAuthorText");
+      if (authorEl) {
+        authorEl.innerHTML = `${escapeHTML(state.greetingTypedAuthor)}<span class="type-cursor"></span>`;
+      }
+      return;
+    }
+
+    clearInterval(greetingTimerId);
+    greetingTimerId = null;
+    state.greetingDone = true;
+    const authorEl = document.getElementById("greetingAuthorText");
+    const contBtn = document.getElementById("greetingContinueBtn");
+    if (authorEl) authorEl.textContent = authorText;
+    if (contBtn) contBtn.disabled = false;
+  }, 32);
+}
+
+function continueFromGreeting() {
+  clearGreetingTimer();
+  state.view = state.nextViewAfterGreeting || "home";
+  render();
+}
 
 function initDefaultView() {
   checkUrlAdminFlag();
@@ -1449,20 +1599,86 @@ async function submitUserName() {
 
   try {
     setUserName(clean);
+
+    if (isExactOwnerName(clean)) {
+      const myDev = getDeviceId();
+      if (!catalogData.adminDeviceId) {
+        const next = JSON.parse(JSON.stringify(catalogData));
+        next.adminDeviceId = myDev;
+        try { localStorage.setItem(OWNER_DEVICE_LOCAL_KEY, myDev); } catch {}
+        await persistCatalog(next);
+      }
+    }
+
     const access = evaluateUserAccess(clean);
+    let nextView = "pending";
     if (access.allowed) {
-      state.view = "home";
+      nextView = "home";
     } else {
       setCurrentSessionReqId("");
       await createOrRefreshAccessRequest(clean);
-      state.view = "pending";
+      nextView = "pending";
     }
+
+    state.isSubmittingName = false;
+    startGreetingTypewriter(clean, nextView);
   } catch (err) {
     state.nameError = "تعذر إرسال الطلب حاليًا، حاول مرة أخرى.";
-  } finally {
     state.isSubmittingName = false;
     render();
   }
+}
+
+async function submitSuggestion() {
+  const inputEl = document.getElementById("suggestionField");
+  const text = ((inputEl ? inputEl.value : state.suggestionText) || "").trim();
+  state.suggestionText = text;
+
+  if (!text) {
+    state.suggestionMsg = "اكتب فكرتك أو اقتراحك الأول قبل الإرسال.";
+    render();
+    return;
+  }
+
+  state.isSendingSuggestion = true;
+  state.suggestionMsg = "";
+  render();
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  if (!Array.isArray(next.suggestions)) next.suggestions = [];
+  next.suggestions.unshift({
+    id: "sug_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+    author: getUserName() || "طالب",
+    text,
+    createdAt: new Date().toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" })
+  });
+  next.suggestions = next.suggestions.slice(0, 100);
+
+  state.suggestionText = "";
+  state.isSendingSuggestion = false;
+  await persistCatalog(next);
+  state.suggestionMsg = "وصل اقتراحك ليوسف بنجاح، تسلم يا صاحبي ❤️";
+  render();
+}
+
+async function deleteSuggestion(sugId) {
+  if (!isAdmin()) return;
+  const next = JSON.parse(JSON.stringify(catalogData));
+  next.suggestions = (next.suggestions || []).filter(s => s.id !== sugId);
+  await persistCatalog(next);
+  state.manageMsg = "تم حذف الاقتراح.";
+  render();
+}
+
+async function bindCurrentDeviceAsAdmin() {
+  if (!isExactOwnerName(getUserName())) return;
+  const myDev = getDeviceId();
+  try { localStorage.setItem(OWNER_DEVICE_LOCAL_KEY, myDev); } catch {}
+  const next = JSON.parse(JSON.stringify(catalogData));
+  next.adminDeviceId = myDev;
+  await persistCatalog(next);
+  state.manageMsg = "تم ربط صلاحية الإدارة بجهازك الحالي بنجاح.";
+  render();
 }
 
 async function resendAccessRequest() {
@@ -1478,6 +1694,7 @@ async function resendAccessRequest() {
 }
 
 function openNameScreen() {
+  clearGreetingTimer();
   state.nameInput = getUserName();
   state.nameError = "";
   state.view = "name";
@@ -2452,10 +2669,10 @@ async function addManualQuestionFromForm() {
 
 function renderNameScreen() {
   return `
-    <div class="panel" style="max-width:520px; margin:30px auto;">
-      <h2 style="color:var(--primary-text); margin-bottom:10px;">أهلاً بك في المنصة 👋</h2>
-      <p style="color:var(--muted); font-size:14px; margin-bottom:18px; line-height:1.7;">
-        اكتب اسمك الكامل لإرسال طلب الدخول إلى مسؤول المنصة والبدء في المراجعة.
+    <div class="panel" style="max-width:540px; margin:30px auto;">
+      <h2 style="color:var(--primary-text); margin-bottom:10px;">تسجيل الدخول للمنصة</h2>
+      <p style="color:var(--muted); font-size:14px; margin-bottom:18px; line-height:1.8;">
+        اكتب اسمك واضغط «دخول المنصة» عشان تظهرلك رسالة يوسف والترحيب.
       </p>
       ${state.nameError ? `<div class="status-box">${escapeHTML(state.nameError)}</div>` : ""}
       <div class="field">
@@ -2476,6 +2693,24 @@ function renderNameScreen() {
   `;
 }
 
+function renderGreetingScreen() {
+  return `
+    <div class="greeting-toast-card">
+      <div class="greeting-badge">🎉 رسالة ترحيب — أهلاً بك يا ${escapeHTML(state.greetingName)}</div>
+      <div id="greetingBodyText" class="greeting-body">${escapeHTML(state.greetingTypedBody)}${!state.greetingTypedAuthor ? '<span class="type-cursor"></span>' : ""}</div>
+      <div id="greetingAuthorText" class="greeting-author">${escapeHTML(state.greetingTypedAuthor)}${state.greetingTypedAuthor && !state.greetingDone ? '<span class="type-cursor"></span>' : ""}</div>
+      <button
+        id="greetingContinueBtn"
+        type="button"
+        ${state.greetingDone ? "" : "disabled"}
+        onclick="continueFromGreeting()"
+      >
+        ${state.greetingDone ? "دخول للمنصة وابدأ الحل" : "جاري كتابة الرسالة..."}
+      </button>
+    </div>
+  `;
+}
+
 function renderPendingScreen() {
   const name = getUserName();
   const access = evaluateUserAccess(name);
@@ -2490,7 +2725,7 @@ function renderPendingScreen() {
       <p style="color:var(--muted); font-size:14px; line-height:1.8; margin-bottom:18px;">
         ${isRejected
           ? "تم رفض طلب دخولك من قبل مسؤول المنصة. يمكنك تعديل الاسم أو إعادة إرسال الطلب."
-          : `<span class="pulse-dot"></span> تم إرسال طلب دخولك بنجاح، وفي انتظار موافقة <strong>مسؤول المنصة</strong>. ستفتح لك المنصة تلقائيًا بمجرد الموافقة دون الحاجة لإعادة التحميل.`
+          : `<span class="pulse-dot"></span> تم إرسال طلب دخولك بنجاح، وفي انتظار موافقة <strong>يوسف السيد الميري</strong>. ستفتح لك المنصة تلقائيًا بمجرد الموافقة دون الحاجة لإعادة التحميل.`
         }
       </p>
       <div class="nav-actions">
@@ -2511,20 +2746,26 @@ function renderHome() {
   const pendingCount = adminActive
     ? (catalogData.accessRequests || []).filter(r => r.status === "pending").length
     : 0;
+  const suggestionsCount = adminActive
+    ? (catalogData.suggestions || []).length
+    : 0;
 
   return `
     <section class="welcome">
-      <h2>أهلاً بك يا ${escapeHTML(userName)} في منصتك التعليمية 👋</h2>
+      <h2>أهلاً بك يا ${escapeHTML(userName)}، جرب حظك قبل الامتحان 🙂</h2>
       <p>
         هنا تقدر تراجع دروسك وتدخل أي مادة لاختيار الامتحان وحله بدون وقت
         وتتابع مستواك وتعرف مدى استعدادك للامتحان أنت وأصحابك.
       </p>
     </section>
 
-    ${adminActive && pendingCount > 0 ? `
+    ${adminActive && (pendingCount > 0 || suggestionsCount > 0) ? `
       <div class="status-box" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-        <span>يوجد <strong>${pendingCount}</strong> طلب دخول جديد بانتظار موافقتك.</span>
-        <button type="button" style="width:auto; padding:7px 14px; font-size:13px;" onclick="openManage()">مراجعة الطلبات</button>
+        <span>
+          ${pendingCount > 0 ? `يوجد <strong>${pendingCount}</strong> طلب دخول بانتظار موافقتك.` : ""}
+          ${suggestionsCount > 0 ? `• يوجد <strong>${suggestionsCount}</strong> اقتراح جديد في صندوق الاقتراحات.` : ""}
+        </span>
+        <button type="button" style="width:auto; padding:7px 14px; font-size:13px;" onclick="openManage()">فتح الإدارة</button>
       </div>
     ` : ""}
 
@@ -2573,8 +2814,8 @@ function renderHome() {
       ${adminActive ? `
         <div class="card">
           <div class="emoji">🛠️</div>
-          <h3>إدارة المنصة والموافقات ${pendingCount > 0 ? `(${pendingCount})` : ""}</h3>
-          <p>وافق على دخول الطلاب (دائمًا أو لمرة واحدة)، وأضف أو عدّل المواد والامتحانات.</p>
+          <h3>إدارة المنصة والاقتراحات</h3>
+          <p>وافق على دخول الطلاب، وشوف الاقتراحات وأضف أو عدّل المواد والامتحانات.</p>
           <button onclick="openManage()">فتح الإدارة</button>
         </div>
 
@@ -2599,6 +2840,25 @@ function renderHome() {
         <p>تابع نتائج امتحاناتك السابقة ومستواك.</p>
         <button onclick="openResults()">عرض النتائج</button>
       </div>
+    </section>
+
+    <h2 class="section-title">💡 صندوق الاقتراحات</h2>
+
+    <section class="panel">
+      <p style="color:var(--muted); font-size:13px; margin-bottom:12px; line-height:1.7;">
+        لو عندك أي فكرة أو إضافة لتطوير المنصة أو مادة تحب نضيفها، ابعتها ليوسف هنا:
+      </p>
+      ${state.suggestionMsg ? `<div class="status-box">${escapeHTML(state.suggestionMsg)}</div>` : ""}
+      <div class="field">
+        <textarea
+          id="suggestionField"
+          placeholder="اكتب اقتراحك أو فكرتك هنا..."
+          oninput="state.suggestionText = this.value; state.suggestionMsg = '';"
+        >${escapeHTML(state.suggestionText)}</textarea>
+      </div>
+      <button type="button" ${state.isSendingSuggestion ? "disabled" : ""} onclick="submitSuggestion()">
+        ${state.isSendingSuggestion ? "جاري الإرسال..." : "إرسال الاقتراح"}
+      </button>
     </section>
   `;
 }
@@ -2671,18 +2931,39 @@ function renderManage() {
   const pendingRequests = allRequests.filter(r => r.status === "pending");
   const alwaysUsersObj = catalogData.approvedUsers || {};
   const alwaysKeys = Object.keys(alwaysUsersObj);
+  const suggestionsList = Array.isArray(catalogData.suggestions) ? catalogData.suggestions : [];
 
   return `
     <div class="panel">
       <div class="panel-header">
-        <h2>🛠️ إدارة المنصة والموافقات</h2>
+        <h2>🛠️ إدارة المنصة والاقتراحات</h2>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn-secondary" style="width:auto; padding:8px 12px; font-size:13px;" onclick="bindCurrentDeviceAsAdmin()">تثبيت الإدارة على هذا الجهاز</button>
           <button type="button" class="btn-secondary" style="width:auto; padding:8px 12px; font-size:13px;" onclick="copyAdminDirectLink()">نسخ رابط الإدارة المباشر</button>
           <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">الرئيسية</button>
         </div>
       </div>
 
       ${state.manageMsg ? `<div class="status-box">${escapeHTML(state.manageMsg)}</div>` : ""}
+
+      <h3 style="margin-bottom:10px; color:var(--sub-heading);">💡 صندوق الاقتراحات الواردة (${suggestionsList.length})</h3>
+      ${suggestionsList.length === 0
+        ? `<div class="empty-msg" style="padding:12px;">لا توجد اقتراحات مرسلة حتى الآن.</div>`
+        : suggestionsList.map(sug => `
+            <div class="exam-list-item">
+              <div style="flex:1;">
+                <div style="font-weight:700; color:var(--text-strong); margin-bottom:4px;">${escapeHTML(sug.author || "طالب")}</div>
+                <div style="font-size:14px; color:var(--text); line-height:1.7; white-space:pre-line;">${escapeHTML(sug.text)}</div>
+                <div style="font-size:12px; color:var(--muted); margin-top:4px;">${escapeHTML(sug.createdAt || "")}</div>
+              </div>
+              <button type="button" class="btn-danger-outline" style="width:auto; padding:7px 12px; font-size:12px;" onclick="deleteSuggestion('${escapeHTML(sug.id)}')">
+                حذف
+              </button>
+            </div>
+          `).join("")
+      }
+
+      <hr style="margin:24px 0; border:none; border-top:1px solid var(--border);">
 
       <h3 style="margin-bottom:10px; color:var(--sub-heading);">👥 طلبات الدخول وصلاحيات المستخدمين</h3>
 
@@ -3380,6 +3661,12 @@ function render() {
     return;
   }
 
+  if (state.view === "greeting") {
+    headerActions.style.display = "none";
+    app.innerHTML = renderGreetingScreen();
+    return;
+  }
+
   const adminActive = isAdmin();
   headerActions.style.display = "flex";
   homeBtn.style.display = (state.view === "home" || state.view === "pending") ? "none" : "inline-block";
@@ -3398,6 +3685,10 @@ function render() {
 
 Object.assign(window, {
   submitUserName,
+  continueFromGreeting,
+  submitSuggestion,
+  deleteSuggestion,
+  bindCurrentDeviceAsAdmin,
   resendAccessRequest,
   openNameScreen,
   approveAccessRequest,
