@@ -890,12 +890,41 @@ const EXACT_OWNER_NAMES = [
 const PAST_PAPERS_EXAM_TITLE = "اختبارات سنين سابقة";
 const MIN_QUESTION_SLOTS = 100;
 
+const INITIAL_SEEDED_QUESTIONS = {
+  "cultural_issues::cultural_issues__past_papers": [
+    {
+      type: "mcq",
+      q: "ذات برامج خاصة للتثقيف السياسي والمدني تعرف المواطنين بالدستور والقانون وحقوق ومسؤوليات المواطنة والمؤسسات الشرعية والقانونية.",
+      options: [
+        "أ) المؤسسات المدنية",
+        "ب) المؤسسات الإعلامية",
+        "ج) منظمات المجتمع المدني",
+        "د) المؤسسات البيئية"
+      ],
+      answer: 1,
+      note: "الإجابة الصحيحة: ب) المؤسسات الإعلامية"
+    },
+    {
+      type: "mcq",
+      q: "تلعب ........ دوراً كبيراً في دعم المواطنة الواعية والمسؤولة والفعالة لعمق تأثيرها في نفوس المواطنين.",
+      options: [
+        "أ) المؤسسة الإعلامية",
+        "ب) المؤسسة الدينية",
+        "ج) منظمات المجتمع المدني",
+        "د) كل ما سبق"
+      ],
+      answer: 1,
+      note: "الإجابة الصحيحة: ب) المؤسسة الدينية"
+    }
+  ]
+};
+
 const YOUSSEF_WELCOME_BODY =
 `ازيكم يخواتى طلبة اساسى خاصة عاملين اى 😉
 يارب تكونو بخير و فى افضل الأحوال ❤️
 اهلا ببكم ف منصتى المتواضعة 😁 المنصة اللى خدت منى شغل تلت ايام عشان تطلع بالشكل دا ويارب تعجبكم 😍
 الفكرة جاتلى وانا بحل امتحانات سنين سابقة ف الورق الكحيان دا اللى متصور ب تلفون ارضى دى 
-قولت لى معملش منصة احط فيها الأسئلة ومنها اوفر ع نفسى وعلى اصحابى ف بدات فيها والحمد لله خلصتها ومدام بتقرأو الرسالة دى دلوقتى يبقى انا نجحتتتت 😂😋
+قولت لى معملش منصة احط فيها الأسئلة ومنها اوفر ع نفسى وعلى اصحابى ف بدات فيها والحمد لله خلصتها ومدام بتقرأو الرسالة دى دلوقتى يبقى انا نجحتتتتت 😂😋
 حل يعم واتبسط وسيبك من الpdfااات والصور الكتير اللى جابولنا اكتئاب دول 🥲
 انا هحط اول مادة علينا وان شاء الله لو عجبتكو نعمل باقى المواد 
 ولو حد عنده اى اضافة يبعتهالى ف صندوق الاقتراحات 
@@ -1030,12 +1059,31 @@ function defaultCatalogData() {
     subjectOverrides: {},
     extraSubjects: [],
     extraExams: {},
-    customQuestions: {},
+    customQuestions: JSON.parse(JSON.stringify(INITIAL_SEEDED_QUESTIONS)),
     questionOverrides: {},
     slotCapacity: {},
     visitorLogs: [],
     suggestions: []
   };
+}
+
+function mergeSeededQuestionsIntoCatalog(rawData) {
+  const merged = {
+    ...defaultCatalogData(),
+    ...(rawData && typeof rawData === "object" ? rawData : {})
+  };
+  merged.customQuestions = {
+    ...(merged.customQuestions && typeof merged.customQuestions === "object" ? merged.customQuestions : {})
+  };
+
+  for (const [qKey, seedList] of Object.entries(INITIAL_SEEDED_QUESTIONS)) {
+    const currentList = Array.isArray(merged.customQuestions[qKey]) ? merged.customQuestions[qKey] : [];
+    const hasAnyQuestion = currentList.some(q => q && String(q.q || "").trim());
+    if (!hasAnyQuestion) {
+      merged.customQuestions[qKey] = [...seedList, ...currentList.slice(seedList.length)];
+    }
+  }
+  return merged;
 }
 
 let catalogData = defaultCatalogData();
@@ -1061,7 +1109,7 @@ function setSyncBadge(text) {
 }
 
 async function persistCatalog(nextCatalog) {
-  const merged = { ...defaultCatalogData(), ...nextCatalog };
+  const merged = mergeSeededQuestionsIntoCatalog(nextCatalog);
   if (isAdmin()) {
     catalogData = merged;
     writeCatalogCache(catalogData);
@@ -1118,14 +1166,14 @@ async function recordVisitorEntry(name) {
 async function initCloudCatalog() {
   const cached = readJsonStorage(CATALOG_CACHE_KEY, null);
   if (cached && typeof cached === "object") {
-    catalogData = { ...defaultCatalogData(), ...cached };
+    catalogData = mergeSeededQuestionsIntoCatalog(cached);
   }
   setSyncBadge("جاري المزامنة...");
 
   try {
     const snap = await getDoc(catalogDocRef);
     if (snap.exists()) {
-      catalogData = { ...defaultCatalogData(), ...snap.data() };
+      catalogData = mergeSeededQuestionsIntoCatalog(snap.data());
       writeCatalogCache(catalogData);
       setSyncBadge("متصل بالسحابة ✓");
     } else {
@@ -1141,13 +1189,18 @@ async function initCloudCatalog() {
 
   onSnapshot(catalogDocRef, (docSnap) => {
     if (!docSnap.exists()) return;
-    const remote = { ...defaultCatalogData(), ...docSnap.data() };
-    const serialized = JSON.stringify(remote);
-    if (serialized !== JSON.stringify(catalogData)) {
+    const remote = mergeSeededQuestionsIntoCatalog(docSnap.data());
+    if (JSON.stringify(remote) !== JSON.stringify(catalogData)) {
       catalogData = remote;
       writeCatalogCache(catalogData);
       setSyncBadge("محدّث ✓");
-      if (state.view !== "exam" && state.view !== "import" && state.view !== "manage" && state.view !== "greeting") {
+      if (
+        state.view !== "exam" &&
+        state.view !== "import" &&
+        state.view !== "manage" &&
+        state.view !== "greeting" &&
+        !state.editingSlot
+      ) {
         render();
       }
     }
@@ -1342,6 +1395,7 @@ let state = {
   editQOpts: ["", "", "", ""],
   editQAns: 0,
   editQNote: "",
+  editFormError: "",
   suggestionText: "",
   suggestionMsg: "",
   isSendingSuggestion: false,
@@ -1500,7 +1554,7 @@ async function submitUserName() {
       const next = JSON.parse(JSON.stringify(catalogData));
       next.adminDeviceId = myDev;
       try { localStorage.setItem(OWNER_DEVICE_LOCAL_KEY, myDev); } catch {}
-      catalogData = { ...defaultCatalogData(), ...next };
+      catalogData = mergeSeededQuestionsIntoCatalog(next);
       writeCatalogCache(catalogData);
       try {
         await setDoc(catalogDocRef, catalogData, { merge: false });
@@ -1697,6 +1751,7 @@ function openBank() {
   state.bankSearch = "";
   state.revealedNotes = {};
   state.editingSlot = null;
+  state.editFormError = "";
   render();
 }
 
@@ -1725,6 +1780,7 @@ function openManage() {
     }
   }
   state.manageMsg = "";
+  state.editFormError = "";
   state.view = "manage";
   render();
 }
@@ -1814,6 +1870,18 @@ function toggleBankAnswer(key) {
   updateBankResultsDOM();
 }
 
+function openSlotEditorByIndex(subjectId, examId, slotIndex) {
+  if (!isAdmin()) return;
+  const exam = getExamById(subjectId, examId, true);
+  const slot = exam && Array.isArray(exam.questions) ? exam.questions[slotIndex] : null;
+  startEditSlot(
+    subjectId,
+    examId,
+    slotIndex,
+    slot || { type: "mcq", q: "", options: ["", "", "", ""], answer: 0, note: "" }
+  );
+}
+
 function startEditSlot(subjectId, examId, slotIndex, item) {
   if (!isAdmin()) return;
   state.editingSlot = { subjectId, examId, slotIndex };
@@ -1823,21 +1891,53 @@ function startEditSlot(subjectId, examId, slotIndex, item) {
   state.editQOpts = [opts[0] || "", opts[1] || "", opts[2] || "", opts[3] || ""];
   state.editQAns = Number(item.answer) || 0;
   state.editQNote = item.note || "";
+  state.editFormError = "";
   if (state.view === "bank") updateBankResultsDOM();
   else render();
 }
 
 function cancelEditSlot() {
   state.editingSlot = null;
+  state.editFormError = "";
   if (state.view === "bank") updateBankResultsDOM();
   else render();
+}
+
+function changeEditQuestionType(nextType) {
+  state.editQType = nextType === "tf" ? "tf" : "mcq";
+  state.editQAns = 0;
+  state.editFormError = "";
+  if (state.editQType === "mcq") {
+    if (!Array.isArray(state.editQOpts) || state.editQOpts.length < 2) {
+      state.editQOpts = ["", "", "", ""];
+    }
+  }
+  if (state.view === "bank") updateBankResultsDOM();
+  else render();
+}
+
+function changeManualImportType(nextType) {
+  state.importType = nextType === "tf" ? "tf" : "mcq";
+  state.tfAns = 0;
+  state.mcqAns = 0;
+  const box = document.getElementById("manualQuestionFieldsBox");
+  if (box) {
+    box.innerHTML = renderManualQuestionOptionsFields();
+  } else {
+    render();
+  }
 }
 
 async function saveEditSlot() {
   if (!isAdmin() || !state.editingSlot) return;
   const { subjectId, examId, slotIndex } = state.editingSlot;
-  const qText = state.editQText.trim();
-  if (!qText) return;
+  const qText = String(state.editQText || "").trim();
+  if (!qText) {
+    state.editFormError = "اكتب نص السؤال أولاً قبل الحفظ.";
+    if (state.view === "bank") updateBankResultsDOM();
+    else render();
+    return;
+  }
 
   let questionObj;
   if (state.editQType === "tf") {
@@ -1846,18 +1946,23 @@ async function saveEditSlot() {
       q: qText,
       options: ["صح", "خطأ"],
       answer: Number(state.editQAns) === 1 ? 1 : 0,
-      note: state.editQNote.trim()
+      note: String(state.editQNote || "").trim()
     };
   } else {
-    const cleanOpts = state.editQOpts.map(o => o.trim()).filter(Boolean);
-    if (cleanOpts.length < 2) return;
+    const cleanOpts = (state.editQOpts || []).map(o => String(o || "").trim()).filter(Boolean);
+    if (cleanOpts.length < 2) {
+      state.editFormError = "اكتب اختيارين على الأقل للسؤال الاختياري قبل الحفظ.";
+      if (state.view === "bank") updateBankResultsDOM();
+      else render();
+      return;
+    }
     const safeAns = Number(state.editQAns) < cleanOpts.length ? Number(state.editQAns) : 0;
     questionObj = {
       type: "mcq",
       q: qText,
       options: cleanOpts,
       answer: safeAns,
-      note: state.editQNote.trim()
+      note: String(state.editQNote || "").trim()
     };
   }
 
@@ -1869,11 +1974,13 @@ async function saveEditSlot() {
     next.customQuestions[qKey].push(null);
   }
   next.customQuestions[qKey][slotIndex] = questionObj;
+  if (!next.questionOverrides) next.questionOverrides = {};
   delete next.questionOverrides[`${qKey}::${slotIndex}`];
 
   state.editingSlot = null;
+  state.editFormError = "";
   await persistCatalog(next);
-  state.manageMsg = `تم حفظ محتوى الخانة رقم ${slotIndex + 1} بنجاح.`;
+  state.manageMsg = `تم حفظ السؤال في الخانة رقم ${slotIndex + 1} بنجاح.`;
   if (state.view === "bank") updateBankResultsDOM();
   else render();
 }
@@ -1886,7 +1993,9 @@ async function clearSlotQuestion(subjectId, examId, slotIndex) {
   if (Array.isArray(next.customQuestions[qKey]) && next.customQuestions[qKey][slotIndex]) {
     next.customQuestions[qKey][slotIndex] = null;
   }
-  delete next.questionOverrides[`${qKey}::${slotIndex}`];
+  if (next.questionOverrides) {
+    delete next.questionOverrides[`${qKey}::${slotIndex}`];
+  }
   if (
     state.editingSlot &&
     state.editingSlot.subjectId === subjectId &&
@@ -1894,6 +2003,7 @@ async function clearSlotQuestion(subjectId, examId, slotIndex) {
     state.editingSlot.slotIndex === slotIndex
   ) {
     state.editingSlot = null;
+    state.editFormError = "";
   }
   await persistCatalog(next);
   state.manageMsg = `تم تفريغ الخانة رقم ${slotIndex + 1}.`;
@@ -2428,7 +2538,6 @@ function deleteSingleDraft(draftIdx) {
   state.selectedDraftIndices = state.selectedDraftIndices
     .filter(i => i !== draftIdx)
     .map(i => (i > draftIdx ? i - 1 : i));
-  render();
 }
 
 function toggleDraftType(draftIdx) {
@@ -2570,7 +2679,15 @@ async function saveAllDraftsToSubject() {
 }
 
 async function addManualQuestionFromForm() {
-  if (!isAdmin()) return;
+  if (!isAdmin()) {
+    state.statusMsg = "تعذر الحفظ: تأكد أنك مسجل بوضع الإدارة (يوسف السيد الميرى).";
+    render();
+    return;
+  }
+
+  const typeSelect = document.getElementById("manualImportTypeSelect");
+  const currentType = (typeSelect ? typeSelect.value : state.importType) === "tf" ? "tf" : "mcq";
+  state.importType = currentType;
 
   const qInput = document.getElementById("manualQTextInput");
   const noteInput = document.getElementById("manualQNoteInput");
@@ -2595,7 +2712,7 @@ async function addManualQuestionFromForm() {
   }
 
   let questionObj;
-  if (state.importType === "tf") {
+  if (currentType === "tf") {
     const ansVal = tfSelect ? Number(tfSelect.value) : Number(state.tfAns);
     questionObj = {
       type: "tf",
@@ -2866,23 +2983,24 @@ function renderSubjectPage() {
 function renderEditSlotForm(subjId, examId, slotIdx) {
   const ansOptions = state.editQType === "tf"
     ? ["صح", "خطأ"]
-    : state.editQOpts.map((o, i) => o.trim() ? `الاختيار ${i + 1}: ${o.trim()}` : `الاختيار ${i + 1}`);
+    : (state.editQOpts || []).map((o, i) => String(o || "").trim() ? `الاختيار ${i + 1}: ${String(o).trim()}` : `الاختيار ${i + 1}`);
 
   return `
     <div class="draft-card" style="margin-top:10px; width:100%;">
       <div style="font-weight:700; color:var(--sub-heading); margin-bottom:8px;">
-        تعديل الخانة رقم ${slotIdx + 1}
+        تعديل / ملء الخانة رقم ${slotIdx + 1}
       </div>
+      ${state.editFormError ? `<div class="status-box">${escapeHTML(state.editFormError)}</div>` : ""}
       <div class="field">
         <label>نوع السؤال:</label>
-        <select style="width:100%;" onchange="state.editQType = this.value; if(this.value==='tf'){state.editQAns = 0;} render();">
+        <select style="width:100%;" onchange="changeEditQuestionType(this.value);">
           <option value="mcq" ${state.editQType === "mcq" ? "selected" : ""}>اختيار من متعدد</option>
           <option value="tf" ${state.editQType === "tf" ? "selected" : ""}>صح أو خطأ</option>
         </select>
       </div>
       <div class="field">
         <label>نص السؤال:</label>
-        <input type="text" value="${escapeHTML(state.editQText)}" oninput="state.editQText = this.value;">
+        <input type="text" value="${escapeHTML(state.editQText)}" oninput="state.editQText = this.value; state.editFormError = '';">
       </div>
       ${state.editQType === "tf" ? `
         <div class="field">
@@ -2896,8 +3014,8 @@ function renderEditSlotForm(subjId, examId, slotIdx) {
         <div class="form-grid">
           ${[0, 1, 2, 3].map(oIdx => `
             <div class="field">
-              <label>اختيار ${oIdx + 1}${oIdx > 1 ? " (اختياري)" : ""}</label>
-              <input type="text" value="${escapeHTML(state.editQOpts[oIdx] || "")}" oninput="state.editQOpts[${oIdx}] = this.value; render();">
+              <label>اختيار ${oIdx + 1}${oIdx > 1 ? " (اختياري)" : " (مطلوب)"}</label>
+              <input type="text" value="${escapeHTML((state.editQOpts && state.editQOpts[oIdx]) || "")}" oninput="if(!Array.isArray(state.editQOpts)) state.editQOpts=['','','','']; state.editQOpts[${oIdx}] = this.value; state.editFormError = '';">
             </div>
           `).join("")}
         </div>
@@ -3005,7 +3123,7 @@ function renderManage() {
       <div class="form-grid">
         <div class="field">
           <label>اختر المادة:</label>
-          <select style="width:100%;" onchange="state.manageSubjectFilter = this.value; const s = getSubjectById(this.value, true); state.slotsExamId = (s && s.exams[0]) ? s.exams[0].id : ''; state.editingSlot = null; render();">
+          <select style="width:100%;" onchange="state.manageSubjectFilter = this.value; const s = getSubjectById(this.value, true); state.slotsExamId = (s && s.exams[0]) ? s.exams[0].id : ''; state.editingSlot = null; state.editFormError = ''; render();">
             ${subjects.map(s => `
               <option value="${escapeHTML(s.id)}" ${filterSubj && filterSubj.id === s.id ? "selected" : ""}>${escapeHTML(s.emoji)} ${escapeHTML(s.title)}</option>
             `).join("")}
@@ -3014,7 +3132,7 @@ function renderManage() {
 
         <div class="field">
           <label>اختر الامتحان:</label>
-          <select style="width:100%;" onchange="state.slotsExamId = this.value; state.editingSlot = null; render();">
+          <select style="width:100%;" onchange="state.slotsExamId = this.value; state.editingSlot = null; state.editFormError = ''; render();">
             ${(filterSubj ? filterSubj.exams : []).map(ex => `
               <option value="${escapeHTML(ex.id)}" ${activeExam && activeExam.id === ex.id ? "selected" : ""}>${escapeHTML(ex.title)}</option>
             `).join("")}
@@ -3056,7 +3174,7 @@ function renderManage() {
                   type="button"
                   class="btn-secondary"
                   style="width:auto; padding:6px 12px; font-size:12px;"
-                  onclick='startEditSlot(${JSON.stringify(filterSubj.id)}, ${JSON.stringify(activeExam.id)}, ${slot.__slotIndex}, ${JSON.stringify(slot)})'
+                  onclick="openSlotEditorByIndex('${escapeHTML(filterSubj.id)}', '${escapeHTML(activeExam.id)}', ${slot.__slotIndex})"
                 >
                   ${slot.__isEmptySlot ? "كتابة سؤال في الخانة" : "تعديل"}
                 </button>
@@ -3155,6 +3273,38 @@ function renderManage() {
           <input type="file" accept="application/json,.json" onchange="handleImportData(this)">
         </div>
       </div>
+    </div>
+  `;
+}
+
+function renderManualQuestionOptionsFields() {
+  if (state.importType === "tf") {
+    return `
+      <div class="field">
+        <label>الإجابة الصحيحة:</label>
+        <select id="manualTfAnsSelect" style="width:100%;" onchange="state.tfAns = Number(this.value);">
+          <option value="0" ${Number(state.tfAns) === 0 ? "selected" : ""}>صح</option>
+          <option value="1" ${Number(state.tfAns) === 1 ? "selected" : ""}>خطأ</option>
+        </select>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="form-grid">
+      <div class="field"><label>الاختيار الأول</label><input id="manualOpt0Input" type="text" value="${escapeHTML(state.opt0)}" oninput="state.opt0 = this.value;"></div>
+      <div class="field"><label>الاختيار الثاني</label><input id="manualOpt1Input" type="text" value="${escapeHTML(state.opt1)}" oninput="state.opt1 = this.value;"></div>
+      <div class="field"><label>الاختيار الثالث (اختياري)</label><input id="manualOpt2Input" type="text" value="${escapeHTML(state.opt2)}" oninput="state.opt2 = this.value;"></div>
+      <div class="field"><label>الاختيار الرابع (اختياري)</label><input id="manualOpt3Input" type="text" value="${escapeHTML(state.opt3)}" oninput="state.opt3 = this.value;"></div>
+    </div>
+    <div class="field">
+      <label>الإجابة الصحيحة:</label>
+      <select id="manualMcqAnsSelect" style="width:100%;" onchange="state.mcqAns = Number(this.value);">
+        <option value="0" ${Number(state.mcqAns) === 0 ? "selected" : ""}>الاختيار الأول</option>
+        <option value="1" ${Number(state.mcqAns) === 1 ? "selected" : ""}>الاختيار الثاني</option>
+        <option value="2" ${Number(state.mcqAns) === 2 ? "selected" : ""}>الاختيار الثالث</option>
+        <option value="3" ${Number(state.mcqAns) === 3 ? "selected" : ""}>الاختيار الرابع</option>
+      </select>
     </div>
   `;
 }
@@ -3305,7 +3455,7 @@ function renderImport() {
               <button class="btn-secondary" style="width:auto; padding:9px 14px;" onclick="toggleDraftType(${idx})">
                 تبديل النوع (${d.type === "tf" ? "صح/خطأ ← اختياري" : "اختياري ← صح/خطأ"})
               </button>
-              <button class="btn-danger-outline" style="width:auto; padding:9px 14px;" onclick="deleteSingleDraft(${idx})">حذف المسودة</button>
+              <button class="btn-danger-outline" style="width:auto; padding:9px 14px;" onclick="deleteSingleDraft(${idx}); render();">حذف المسودة</button>
             </div>
           </div>
         `).join("")}
@@ -3317,7 +3467,7 @@ function renderImport() {
 
       <div class="field">
         <label>نوع السؤال:</label>
-        <select style="width:100%;" onchange="state.importType = this.value; render();">
+        <select id="manualImportTypeSelect" style="width:100%;" onchange="changeManualImportType(this.value);">
           <option value="mcq" ${state.importType === "mcq" ? "selected" : ""}>اختيار من متعدد</option>
           <option value="tf" ${state.importType === "tf" ? "selected" : ""}>صح أو خطأ</option>
         </select>
@@ -3328,31 +3478,9 @@ function renderImport() {
         <input id="manualQTextInput" type="text" placeholder="اكتب أو الصق السؤال هنا..." value="${escapeHTML(state.qText)}" oninput="state.qText = this.value;">
       </div>
 
-      ${state.importType === "tf" ? `
-        <div class="field">
-          <label>الإجابة الصحيحة:</label>
-          <select id="manualTfAnsSelect" style="width:100%;" onchange="state.tfAns = Number(this.value);">
-            <option value="0" ${state.tfAns === 0 ? "selected" : ""}>صح</option>
-            <option value="1" ${state.tfAns === 1 ? "selected" : ""}>خطأ</option>
-          </select>
-        </div>
-      ` : `
-        <div class="form-grid">
-          <div class="field"><label>الاختيار الأول</label><input id="manualOpt0Input" type="text" value="${escapeHTML(state.opt0)}" oninput="state.opt0 = this.value;"></div>
-          <div class="field"><label>الاختيار الثاني</label><input id="manualOpt1Input" type="text" value="${escapeHTML(state.opt1)}" oninput="state.opt1 = this.value;"></div>
-          <div class="field"><label>الاختيار الثالث (اختياري)</label><input id="manualOpt2Input" type="text" value="${escapeHTML(state.opt2)}" oninput="state.opt2 = this.value;"></div>
-          <div class="field"><label>الاختيار الرابع (اختياري)</label><input id="manualOpt3Input" type="text" value="${escapeHTML(state.opt3)}" oninput="state.opt3 = this.value;"></div>
-        </div>
-        <div class="field">
-          <label>الإجابة الصحيحة:</label>
-          <select id="manualMcqAnsSelect" style="width:100%;" onchange="state.mcqAns = Number(this.value);">
-            <option value="0" ${state.mcqAns === 0 ? "selected" : ""}>الاختيار الأول</option>
-            <option value="1" ${state.mcqAns === 1 ? "selected" : ""}>الاختيار الثاني</option>
-            <option value="2" ${state.mcqAns === 2 ? "selected" : ""}>الاختيار الثالث</option>
-            <option value="3" ${state.mcqAns === 3 ? "selected" : ""}>الاختيار الرابع</option>
-          </select>
-        </div>
-      `}
+      <div id="manualQuestionFieldsBox">
+        ${renderManualQuestionOptionsFields()}
+      </div>
 
       <div class="field">
         <label>شرح / ملاحظة بعد الحل (اختياري):</label>
@@ -3565,7 +3693,7 @@ function updateBankResultsDOM() {
               type="button"
               class="btn-secondary"
               style="width:auto; padding:8px 14px; font-size:13px;"
-              onclick='startEditSlot(${JSON.stringify(item.subjectId)}, ${JSON.stringify(item.examId)}, ${item.__slotIndex}, ${JSON.stringify(item)})'
+              onclick="openSlotEditorByIndex('${escapeHTML(item.subjectId)}', '${escapeHTML(item.examId)}', ${item.__slotIndex})"
             >
               تعديل
             </button>
@@ -3721,8 +3849,11 @@ Object.assign(window, {
   prevQuestion,
   finishExam,
   toggleBankAnswer,
+  openSlotEditorByIndex,
   startEditSlot,
   cancelEditSlot,
+  changeEditQuestionType,
+  changeManualImportType,
   saveEditSlot,
   clearSlotQuestion,
   addMoreSlotsCapacity,
