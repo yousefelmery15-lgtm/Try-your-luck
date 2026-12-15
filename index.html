@@ -1944,27 +1944,41 @@ async function createNewSubject() {
 
 async function createNewExamInSubject() {
   if (!isAdmin()) return;
-  const title = state.newExamTitle.trim();
-  const subjId = state.newExamSubjectId;
+
+  const subjSelect = document.getElementById("newExamSubjectSelect");
+  const titleInput = document.getElementById("newExamTitleInput");
+
+  const subjId = ((subjSelect ? subjSelect.value : state.newExamSubjectId) || "").trim();
+  const title = ((titleInput ? titleInput.value : state.newExamTitle) || "").trim();
+
   if (!subjId || !title) {
-    state.manageMsg = "اختر المادة واكتب اسم الامتحان الجديد.";
+    state.manageMsg = "اختر المادة واكتب اسم الامتحان الجديد أولاً.";
     render();
     return;
   }
+
   const examId = "exam_" + Date.now();
   const next = JSON.parse(JSON.stringify(catalogData));
-  if (!next.extraExams[subjId]) next.extraExams[subjId] = [];
+  if (!next.extraExams || typeof next.extraExams !== "object") next.extraExams = {};
+  if (!Array.isArray(next.extraExams[subjId])) next.extraExams[subjId] = [];
+
   next.extraExams[subjId].push({
     id: examId,
     title,
     questions: []
   });
-  await persistCatalog(next);
+
+  state.newExamSubjectId = subjId;
   state.newExamTitle = "";
   state.manageSubjectFilter = subjId;
   state.importTargetSubject = subjId;
   state.importTargetExam = examId;
-  state.manageMsg = `تمت إضافة الامتحان «${title}» في السحابة. يمكنك الآن إضافة أسئلة له.`;
+  state.manageMsg = `جاري حفظ الامتحان «${title}»...`;
+  render();
+
+  await persistCatalog(next);
+  const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
+  state.manageMsg = `تمت إضافة الامتحان «${title}» (${syncText}). يمكنك الآن إضافة أسئلة له.`;
   render();
 }
 
@@ -2273,22 +2287,40 @@ function removeDraftOption(draftIdx, optIdx) {
   render();
 }
 
+function resolveTargetSubjectAndExam() {
+  const subjSelect = document.getElementById("importTargetSubjectSelect");
+  const examSelect = document.getElementById("importTargetExamSelect");
+
+  const subjId = ((subjSelect ? subjSelect.value : state.importTargetSubject) || "").trim();
+  const subj = getSubjectById(subjId) || getSubjectsData()[0] || null;
+  if (!subj) return { subj: null, examId: "" };
+
+  const selectedExamId = ((examSelect ? examSelect.value : state.importTargetExam) || "").trim();
+  const matchedExam = subj.exams.find(e => e.id === selectedExamId) || subj.exams[0] || null;
+
+  state.importTargetSubject = subj.id;
+  state.importTargetExam = matchedExam ? matchedExam.id : "";
+
+  return { subj, examId: matchedExam ? matchedExam.id : "" };
+}
+
 async function saveDraftToSubject(draftIdx) {
   if (!isAdmin()) return;
   const draft = state.drafts[draftIdx];
   if (!draft || !draft.q.trim()) return;
 
-  const subj = getSubjectById(state.importTargetSubject);
-  const examId = state.importTargetExam || (subj && subj.exams[0] ? subj.exams[0].id : "");
+  const { subj, examId } = resolveTargetSubjectAndExam();
   if (!subj || !examId) {
-    state.statusMsg = "أضف امتحانًا داخل المادة أولاً.";
+    state.statusMsg = "اختر مادة تحتوي على امتحان أو أضف امتحانًا أولاً.";
     render();
     return;
   }
 
   const next = JSON.parse(JSON.stringify(catalogData));
+  if (!next.customQuestions || typeof next.customQuestions !== "object") next.customQuestions = {};
   const qKey = `${subj.id}::${examId}`;
-  if (!next.customQuestions[qKey]) next.customQuestions[qKey] = [];
+  if (!Array.isArray(next.customQuestions[qKey])) next.customQuestions[qKey] = [];
+
   next.customQuestions[qKey].push({
     type: draft.type,
     q: draft.q.trim(),
@@ -2299,24 +2331,26 @@ async function saveDraftToSubject(draftIdx) {
 
   state.drafts.splice(draftIdx, 1);
   await persistCatalog(next);
-  state.statusMsg = "تمت إضافة السؤال وحفظه في السحابة بنجاح!";
+  const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
+  state.statusMsg = `تمت إضافة السؤال إلى الامتحان وحفظه (${syncText})!`;
   render();
 }
 
 async function saveAllDraftsToSubject() {
   if (!isAdmin()) return;
   if (!state.drafts.length) return;
-  const subj = getSubjectById(state.importTargetSubject);
-  const examId = state.importTargetExam || (subj && subj.exams[0] ? subj.exams[0].id : "");
+
+  const { subj, examId } = resolveTargetSubjectAndExam();
   if (!subj || !examId) {
-    state.statusMsg = "أضف امتحانًا داخل المادة أولاً.";
+    state.statusMsg = "اختر مادة تحتوي على امتحان أو أضف امتحانًا أولاً.";
     render();
     return;
   }
 
   const next = JSON.parse(JSON.stringify(catalogData));
+  if (!next.customQuestions || typeof next.customQuestions !== "object") next.customQuestions = {};
   const qKey = `${subj.id}::${examId}`;
-  if (!next.customQuestions[qKey]) next.customQuestions[qKey] = [];
+  if (!Array.isArray(next.customQuestions[qKey])) next.customQuestions[qKey] = [];
 
   let savedCount = 0;
   for (const draft of state.drafts) {
@@ -2336,58 +2370,71 @@ async function saveAllDraftsToSubject() {
 
   state.drafts = [];
   await persistCatalog(next);
-  state.statusMsg = `تم حفظ ${savedCount} سؤال في السحابة بنجاح!`;
+  const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
+  state.statusMsg = `تم حفظ ${savedCount} سؤال في الامتحان (${syncText})!`;
   render();
 }
 
 async function addManualQuestionFromForm() {
   if (!isAdmin()) return;
-  const q = state.qText.trim();
+
+  const qInput = document.getElementById("manualQTextInput");
+  const noteInput = document.getElementById("manualQNoteInput");
+  const tfSelect = document.getElementById("manualTfAnsSelect");
+  const mcqSelect = document.getElementById("manualMcqAnsSelect");
+  const optInputs = [0, 1, 2, 3].map(i => document.getElementById(`manualOpt${i}Input`));
+
+  const q = ((qInput ? qInput.value : state.qText) || "").trim();
+  const note = ((noteInput ? noteInput.value : state.qNote) || "").trim();
+
   if (!q) {
     state.statusMsg = "اكتب نص السؤال أولاً.";
     render();
     return;
   }
 
-  const subj = getSubjectById(state.importTargetSubject);
-  const examId = state.importTargetExam || (subj && subj.exams[0] ? subj.exams[0].id : "");
+  const { subj, examId } = resolveTargetSubjectAndExam();
   if (!subj || !examId) {
-    state.statusMsg = "أضف امتحانًا داخل المادة أولاً.";
+    state.statusMsg = "اختر مادة تحتوي على امتحان أو أضف امتحانًا أولاً.";
     render();
     return;
   }
 
   let questionObj;
   if (state.importType === "tf") {
+    const ansVal = tfSelect ? Number(tfSelect.value) : Number(state.tfAns);
     questionObj = {
       type: "tf",
       q,
       options: ["صح", "خطأ"],
-      answer: Number(state.tfAns) || 0,
-      note: state.qNote.trim()
+      answer: ansVal === 1 ? 1 : 0,
+      note
     };
   } else {
-    const opts = [state.opt0, state.opt1, state.opt2, state.opt3]
-      .map(o => o.trim())
-      .filter(Boolean);
+    const rawOpts = [0, 1, 2, 3].map(i =>
+      optInputs[i] ? optInputs[i].value : (state[`opt${i}`] || "")
+    );
+    const opts = rawOpts.map(o => o.trim()).filter(Boolean);
     if (opts.length < 2) {
       state.statusMsg = "اكتب اختيارين على الأقل للسؤال الاختياري.";
       render();
       return;
     }
-    const safeAns = Number(state.mcqAns) < opts.length ? Number(state.mcqAns) : 0;
+    const chosenAns = mcqSelect ? Number(mcqSelect.value) : Number(state.mcqAns);
+    const safeAns = chosenAns < opts.length ? chosenAns : 0;
     questionObj = {
       type: "mcq",
       q,
       options: opts,
       answer: safeAns,
-      note: state.qNote.trim()
+      note
     };
   }
 
   const next = JSON.parse(JSON.stringify(catalogData));
+  if (!next.customQuestions || typeof next.customQuestions !== "object") next.customQuestions = {};
   const qKey = `${subj.id}::${examId}`;
-  if (!next.customQuestions[qKey]) next.customQuestions[qKey] = [];
+  if (!Array.isArray(next.customQuestions[qKey])) next.customQuestions[qKey] = [];
   next.customQuestions[qKey].push(questionObj);
 
   state.qText = "";
@@ -2396,8 +2443,10 @@ async function addManualQuestionFromForm() {
   state.opt2 = "";
   state.opt3 = "";
   state.qNote = "";
+
   await persistCatalog(next);
-  state.statusMsg = "تم حفظ السؤال في السحابة وإضافته للامتحان وبنك الأسئلة!";
+  const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
+  state.statusMsg = `تمت إضافة السؤال إلى الامتحان وحفظه (${syncText})!`;
   render();
 }
 
@@ -2727,7 +2776,7 @@ function renderManage() {
         </div>
         <div class="field">
           <label>اسم المادة الجديدة</label>
-          <input id="newSubjTitleInput" type="text" placeholder="مثال: علم الاجتماع" value="${escapeHTML(state.newSubjTitle)}" oninput="state.newSubjTitle = this.value;">
+          <input id="newSubjTitleInput" type="text" placeholder="مثال: علم الاجتماع" value="${escapeHTML(state.newSubjTitle)}" oninput="state.newSubjTitle = this.value;" onkeydown="if(event.key==='Enter'){ event.preventDefault(); createNewSubject(); }">
         </div>
       </div>
       <div class="field">
@@ -2742,7 +2791,7 @@ function renderManage() {
       <div class="form-grid">
         <div class="field">
           <label>المادة</label>
-          <select style="width:100%;" onchange="state.newExamSubjectId = this.value;">
+          <select id="newExamSubjectSelect" style="width:100%;" onchange="state.newExamSubjectId = this.value;">
             ${subjects.map(s => `
               <option value="${escapeHTML(s.id)}" ${state.newExamSubjectId === s.id ? "selected" : ""}>${escapeHTML(s.title)}</option>
             `).join("")}
@@ -2750,10 +2799,10 @@ function renderManage() {
         </div>
         <div class="field">
           <label>اسم الامتحان</label>
-          <input type="text" placeholder="مثال: امتحان الوحدة الأولى" value="${escapeHTML(state.newExamTitle)}" oninput="state.newExamTitle = this.value;">
+          <input id="newExamTitleInput" type="text" placeholder="مثال: امتحان الوحدة الأولى" value="${escapeHTML(state.newExamTitle)}" oninput="state.newExamTitle = this.value;" onkeydown="if(event.key==='Enter'){ event.preventDefault(); createNewExamInSubject(); }">
         </div>
       </div>
-      <button class="btn-success" onclick="createNewExamInSubject()">إضافة الامتحان للمادة</button>
+      <button type="button" class="btn-success" onclick="createNewExamInSubject()">إضافة الامتحان للمادة</button>
 
       <hr style="margin:24px 0; border:none; border-top:1px solid var(--border);">
 
@@ -2822,7 +2871,7 @@ function renderImport() {
       <div class="form-grid">
         <div class="field">
           <label>المادة:</label>
-          <select style="width:100%;" onchange="state.importTargetSubject = this.value; const s = getSubjectById(this.value); state.importTargetExam = (s && s.exams[0]) ? s.exams[0].id : ''; render();">
+          <select id="importTargetSubjectSelect" style="width:100%;" onchange="state.importTargetSubject = this.value; const s = getSubjectById(this.value); state.importTargetExam = (s && s.exams[0]) ? s.exams[0].id : ''; render();">
             ${subjects.map(s => `
               <option value="${escapeHTML(s.id)}" ${currentSubj && currentSubj.id === s.id ? "selected" : ""}>${escapeHTML(s.title)}</option>
             `).join("")}
@@ -2831,9 +2880,9 @@ function renderImport() {
 
         <div class="field">
           <label>الامتحان داخل المادة:</label>
-          <select style="width:100%;" onchange="state.importTargetExam = this.value;">
+          <select id="importTargetExamSelect" style="width:100%;" onchange="state.importTargetExam = this.value;">
             ${examsInSubj.map(ex => `
-              <option value="${escapeHTML(ex.id)}" ${state.importTargetExam === ex.id ? "selected" : ""}>${escapeHTML(ex.title)}</option>
+              <option value="${escapeHTML(ex.id)}" ${state.importTargetExam === ex.id ? "selected" : ""}>${escapeHTML(ex.title)} (${ex.questions.length} سؤال)</option>
             `).join("")}
           </select>
         </div>
@@ -2940,27 +2989,27 @@ function renderImport() {
 
       <div class="field">
         <label>نص السؤال:</label>
-        <input type="text" placeholder="اكتب أو الصق السؤال هنا..." value="${escapeHTML(state.qText)}" oninput="state.qText = this.value;">
+        <input id="manualQTextInput" type="text" placeholder="اكتب أو الصق السؤال هنا..." value="${escapeHTML(state.qText)}" oninput="state.qText = this.value;">
       </div>
 
       ${state.importType === "tf" ? `
         <div class="field">
           <label>الإجابة الصحيحة:</label>
-          <select style="width:100%;" onchange="state.tfAns = Number(this.value);">
+          <select id="manualTfAnsSelect" style="width:100%;" onchange="state.tfAns = Number(this.value);">
             <option value="0" ${state.tfAns === 0 ? "selected" : ""}>صح</option>
             <option value="1" ${state.tfAns === 1 ? "selected" : ""}>خطأ</option>
           </select>
         </div>
       ` : `
         <div class="form-grid">
-          <div class="field"><label>الاختيار الأول</label><input type="text" value="${escapeHTML(state.opt0)}" oninput="state.opt0 = this.value;"></div>
-          <div class="field"><label>الاختيار الثاني</label><input type="text" value="${escapeHTML(state.opt1)}" oninput="state.opt1 = this.value;"></div>
-          <div class="field"><label>الاختيار الثالث (اختياري)</label><input type="text" value="${escapeHTML(state.opt2)}" oninput="state.opt2 = this.value;"></div>
-          <div class="field"><label>الاختيار الرابع (اختياري)</label><input type="text" value="${escapeHTML(state.opt3)}" oninput="state.opt3 = this.value;"></div>
+          <div class="field"><label>الاختيار الأول</label><input id="manualOpt0Input" type="text" value="${escapeHTML(state.opt0)}" oninput="state.opt0 = this.value;"></div>
+          <div class="field"><label>الاختيار الثاني</label><input id="manualOpt1Input" type="text" value="${escapeHTML(state.opt1)}" oninput="state.opt1 = this.value;"></div>
+          <div class="field"><label>الاختيار الثالث (اختياري)</label><input id="manualOpt2Input" type="text" value="${escapeHTML(state.opt2)}" oninput="state.opt2 = this.value;"></div>
+          <div class="field"><label>الاختيار الرابع (اختياري)</label><input id="manualOpt3Input" type="text" value="${escapeHTML(state.opt3)}" oninput="state.opt3 = this.value;"></div>
         </div>
         <div class="field">
           <label>الإجابة الصحيحة:</label>
-          <select style="width:100%;" onchange="state.mcqAns = Number(this.value);">
+          <select id="manualMcqAnsSelect" style="width:100%;" onchange="state.mcqAns = Number(this.value);">
             <option value="0" ${state.mcqAns === 0 ? "selected" : ""}>الاختيار الأول</option>
             <option value="1" ${state.mcqAns === 1 ? "selected" : ""}>الاختيار الثاني</option>
             <option value="2" ${state.mcqAns === 2 ? "selected" : ""}>الاختيار الثالث</option>
@@ -2971,10 +3020,10 @@ function renderImport() {
 
       <div class="field">
         <label>شرح / ملاحظة بعد الحل (اختياري):</label>
-        <input type="text" placeholder="مثال: السبب لأن..." value="${escapeHTML(state.qNote)}" oninput="state.qNote = this.value;">
+        <input id="manualQNoteInput" type="text" placeholder="مثال: السبب لأن..." value="${escapeHTML(state.qNote)}" oninput="state.qNote = this.value;">
       </div>
 
-      <button onclick="addManualQuestionFromForm()">إضافة السؤال للامتحان</button>
+      <button type="button" onclick="addManualQuestionFromForm()">إضافة السؤال للامتحان</button>
     </div>
   `;
 }
