@@ -870,6 +870,8 @@ if (window.pdfjsLib) {
     "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 }
 
+const OWNER_SETUP_CODE = "yousef@1";
+const OWNER_DISPLAY_NAME = "يوسف السيد الميرى";
 const EXACT_OWNER_NAMES = [
   "يوسف السيد الميرى",
   "يوسف السيد الميري",
@@ -1061,6 +1063,10 @@ function normalizeName(name) {
     .replace(/\s+/g, " ");
 }
 
+function isOwnerSetupCode(name) {
+  return String(name || "").trim().toLowerCase() === OWNER_SETUP_CODE;
+}
+
 function isExactOwnerName(name) {
   const norm = normalizeName(name);
   if (!norm) return false;
@@ -1102,7 +1108,7 @@ function checkUrlAdminFlag() {
     if (params.get("admin") === "yousef") {
       localStorage.setItem(OWNER_DEVICE_LOCAL_KEY, getDeviceId());
       if (!getUserName()) {
-        setUserName("يوسف السيد الميرى");
+        setUserName(OWNER_DISPLAY_NAME);
       }
     }
   } catch {}
@@ -1514,7 +1520,7 @@ function startGreetingTypewriter(userName, targetView) {
 
   greetingTimerId = setInterval(() => {
     if (bPos < bodyText.length) {
-      bPos += 1;
+      bPos++;
       state.greetingTypedBody = bodyText.slice(0, bPos);
       const bodyEl = document.getElementById("greetingBodyText");
       if (bodyEl) {
@@ -1543,7 +1549,7 @@ function startGreetingTypewriter(userName, targetView) {
     const contBtn = document.getElementById("greetingContinueBtn");
     if (authorEl) authorEl.textContent = authorText;
     if (contBtn) contBtn.disabled = false;
-  }, 32);
+  }, 34);
 }
 
 function continueFromGreeting() {
@@ -1598,30 +1604,30 @@ async function submitUserName() {
   render();
 
   try {
-    setUserName(clean);
+    const isSetupEntry = isOwnerSetupCode(clean);
+    const effectiveName = isSetupEntry ? OWNER_DISPLAY_NAME : clean;
+    setUserName(effectiveName);
 
-    if (isExactOwnerName(clean)) {
+    if (isSetupEntry || isExactOwnerName(effectiveName)) {
       const myDev = getDeviceId();
-      if (!catalogData.adminDeviceId) {
-        const next = JSON.parse(JSON.stringify(catalogData));
-        next.adminDeviceId = myDev;
-        try { localStorage.setItem(OWNER_DEVICE_LOCAL_KEY, myDev); } catch {}
-        await persistCatalog(next);
-      }
+      const next = JSON.parse(JSON.stringify(catalogData));
+      next.adminDeviceId = myDev;
+      try { localStorage.setItem(OWNER_DEVICE_LOCAL_KEY, myDev); } catch {}
+      await persistCatalog(next);
     }
 
-    const access = evaluateUserAccess(clean);
+    const access = evaluateUserAccess(effectiveName);
     let nextView = "pending";
     if (access.allowed) {
       nextView = "home";
     } else {
       setCurrentSessionReqId("");
-      await createOrRefreshAccessRequest(clean);
+      await createOrRefreshAccessRequest(effectiveName);
       nextView = "pending";
     }
 
     state.isSubmittingName = false;
-    startGreetingTypewriter(clean, nextView);
+    startGreetingTypewriter(effectiveName, nextView);
   } catch (err) {
     state.nameError = "تعذر إرسال الطلب حاليًا، حاول مرة أخرى.";
     state.isSubmittingName = false;
