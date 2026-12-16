@@ -59,6 +59,46 @@ body {
   transition: background-color .2s, color .2s;
 }
 
+/* شريط رسالة إدارة المنصة */
+.announcement-bar {
+  display: none;
+  position: relative;
+  width: 100%;
+  padding: 13px 52px 13px 18px;
+  color: var(--text-strong);
+  background: rgba(255,255,255,.78);
+  border-bottom: 1px solid rgba(148,163,184,.28);
+  box-shadow: 0 5px 18px rgba(15,23,42,.07);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  text-align: center;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  z-index: 20;
+}
+body.dark .announcement-bar {
+  color: #f8fafc;
+  background: rgba(15,23,42,.82);
+  border-bottom-color: rgba(148,163,184,.2);
+}
+.announcement-close {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(100,116,139,.14);
+  color: inherit;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.announcement-close:hover { background: rgba(100,116,139,.25); }
+
 header {
   background: linear-gradient(135deg,#123b80,#2563eb);
   color: white;
@@ -760,7 +800,7 @@ body.dark .option-label {
   flex-wrap: wrap;
 }
 
-select, input[type="search"], input[type="text"], input[type="url"], textarea {
+select, input[type="search"], input[type="text"], input[type="email"], input[type="password"], input[type="url"], textarea {
   padding: 10px 14px;
   border: 1.5px solid #cbd5e1;
   border-radius: 10px;
@@ -773,6 +813,8 @@ select, input[type="search"], input[type="text"], input[type="url"], textarea {
 body.dark select,
 body.dark input[type="search"],
 body.dark input[type="text"],
+body.dark input[type="email"],
+body.dark input[type="password"],
 body.dark input[type="url"],
 body.dark textarea {
   border-color: #334155;
@@ -1018,10 +1060,80 @@ footer {
     padding: 14px 4px;
   }
 }
+
+/* نافذة تأكيد مخصصة متوافقة مع الوضع الليلي والنهاري */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(4px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 10000;
+}
+.modal-backdrop.show {
+  display: flex;
+}
+.modal-card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--surface);
+  color: var(--text-strong);
+  border: 1.5px solid var(--border);
+  border-radius: 20px;
+  padding: 22px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+.modal-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--heading);
+  margin-bottom: 10px;
+}
+.modal-message {
+  font-size: 14px;
+  color: var(--text);
+  line-height: 1.8;
+  margin-bottom: 18px;
+  white-space: pre-line;
+}
+.modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.modal-actions button {
+  width: auto;
+  min-width: 110px;
+  padding: 10px 16px;
+}
+.remote-notice-bar {
+  display: none;
+  background: var(--primary-soft);
+  border: 1.5px solid var(--primary);
+  color: var(--primary-text);
+  border-radius: 14px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.remote-notice-bar.show {
+  display: flex;
+}
 </style>
 </head>
 
 <body>
+
+<div id="announcementBar" class="announcement-bar" aria-live="polite"></div>
 
 <header>
   <div class="header-content">
@@ -1036,9 +1148,10 @@ footer {
       </button>
       <span class="sync-pill" id="syncStatus">سحابي</span>
       <span class="admin-tag" id="adminBadge" style="display:none;">وضع الإدارة (يوسف)</span>
-      <button class="home-btn" id="themeBtn" onclick="toggleDarkMode()">الوضع الليلي</button>
-      <button class="home-btn" onclick="openNameScreen()">تغيير الاسم</button>
-      <button class="home-btn" id="homeBtn" style="display:none;" onclick="showHome()">الرئيسية</button>
+      <button type="button" class="home-btn" id="themeBtn" onclick="toggleDarkMode()">الوضع الليلي</button>
+      <button type="button" class="home-btn" id="adminAuthBtn" onclick="openAdminAuthView()">دخول الإدارة</button>
+      <button type="button" class="home-btn" onclick="openNameScreen()">تغيير الاسم</button>
+      <button type="button" class="home-btn" id="homeBtn" style="display:none;" onclick="showHome()">الرئيسية</button>
     </div>
   </div>
 </header>
@@ -1051,7 +1164,24 @@ footer {
   <div id="zekrToastText" class="zekr-toast-body">اللهم صلِّ وسلم وبارك على سيدنا محمد ﷺ</div>
 </div>
 
-<main class="container" id="app"></main>
+<main class="container" id="app">
+  <div id="remoteUpdateNotice" class="remote-notice-bar" role="status" aria-live="polite">
+    <span>🔄 تم تحديث بيانات المنصة على السحابة.</span>
+    <button type="button" style="width:auto; padding:6px 14px; font-size:12.5px;" onclick="applyPendingRemoteCatalog()">تحديث العرض الآن</button>
+  </div>
+  <div id="appViewContent"></div>
+</main>
+
+<div id="confirmModalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+  <div class="modal-card">
+    <div id="confirmModalTitle" class="modal-title">تأكيد الإجراء</div>
+    <div id="confirmModalMessage" class="modal-message"></div>
+    <div class="modal-actions">
+      <button type="button" id="confirmModalCancelBtn" class="btn-secondary" onclick="resolveConfirmModal(false)">إلغاء</button>
+      <button type="button" id="confirmModalOkBtn" class="btn-danger-outline" onclick="resolveConfirmModal(true)">تأكيد</button>
+    </div>
+  </div>
+</div>
 
 <footer>
   جرب حظك قبل الامتحان 🙂<br>
@@ -1068,19 +1198,21 @@ import {
   collection,
   onSnapshot
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {
+  getAuth,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 
 if (window.pdfjsLib) {
   pdfjsLib.GlobalWorkerOptions.workerSrc =
     "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 }
 
-const OWNER_SETUP_CODE = "yousef@1";
 const OWNER_DISPLAY_NAME = "يوسف السيد الميرى";
-const EXACT_OWNER_NAMES = [
-  "يوسف السيد الميرى",
-  "يوسف السيد الميري",
-  "yousef elmiry"
-];
+const ADMIN_EMAIL_STORAGE_KEY = "try_luck_admin_email_v1";
+const ALLOWED_ADMIN_EMAILS = [];
 
 const PAST_PAPERS_EXAM_TITLE = "اختبارات سنين سابقة";
 const MIN_QUESTION_SLOTS = 50;
@@ -1151,8 +1283,54 @@ const firebaseConfig = {
 
 const appFb = initializeApp(firebaseConfig);
 const db = getFirestore(appFb);
+const auth = getAuth(appFb);
+
 const catalogDocRef = doc(db, "platform", "catalog_v3");
 const presenceColRef = collection(db, "presence_v1");
+const visitorLogsDocRef = doc(db, "platform", "visitor_logs_v1");
+const suggestionsDocRef = doc(db, "platform", "suggestions_v1");
+
+let confirmModalResolver = null;
+let confirmModalTriggerEl = null;
+
+function openConfirmModal(message, title = "تأكيد الإجراء", okLabel = "تأكيد") {
+  return new Promise((resolve) => {
+    confirmModalTriggerEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    confirmModalResolver = resolve;
+    const backdrop = document.getElementById("confirmModalBackdrop");
+    const titleEl = document.getElementById("confirmModalTitle");
+    const msgEl = document.getElementById("confirmModalMessage");
+    const okBtn = document.getElementById("confirmModalOkBtn");
+    if (titleEl) titleEl.textContent = title;
+    if (msgEl) msgEl.textContent = message;
+    if (okBtn) okBtn.textContent = okLabel;
+    if (backdrop) {
+      backdrop.classList.add("show");
+      const cancelBtn = document.getElementById("confirmModalCancelBtn");
+      if (cancelBtn) cancelBtn.focus();
+    } else {
+      resolve(false);
+    }
+  });
+}
+
+function resolveConfirmModal(accepted) {
+  const backdrop = document.getElementById("confirmModalBackdrop");
+  if (backdrop) backdrop.classList.remove("show");
+  const resolver = confirmModalResolver;
+  confirmModalResolver = null;
+  if (confirmModalTriggerEl && confirmModalTriggerEl.isConnected) {
+    confirmModalTriggerEl.focus();
+  }
+  confirmModalTriggerEl = null;
+  if (resolver) resolver(!!accepted);
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && confirmModalResolver) {
+    resolveConfirmModal(false);
+  }
+});
 
 const RAW_SUBJECT_TITLES = [
   { id: "psych_history", emoji: "📜", title: "تاريخ علم النفس", desc: "امتحانات ومراجعات مادة تاريخ علم النفس." },
@@ -1186,7 +1364,6 @@ const RESULTS_KEY = "try_luck_exam_results_v1";
 const MISTAKES_KEY = "try_luck_user_mistakes_v1";
 const CATALOG_CACHE_KEY = "try_luck_catalog_cache_v3";
 const THEME_KEY = "try_luck_theme_v1";
-const OWNER_DEVICE_LOCAL_KEY = "try_luck_owner_device_v1";
 const EXAM_DRAFT_KEY = "try_luck_active_exam_draft_v1";
 
 let greetingTimerId = null;
@@ -1196,6 +1373,7 @@ let zekrCursor = 0;
 let onlineUsersList = [];
 let onlineDrawerOpen = false;
 let presenceUnsubscribe = null;
+let communityUnsubscribe = null;
 
 function normalizeName(name) {
   return String(name || "")
@@ -1216,16 +1394,6 @@ function isTwoPartName(name) {
   return parts.length >= 2;
 }
 
-function isOwnerSetupCode(name) {
-  return String(name || "").trim().toLowerCase() === OWNER_SETUP_CODE;
-}
-
-function isExactOwnerName(name) {
-  const norm = normalizeName(name);
-  if (!norm) return false;
-  return EXACT_OWNER_NAMES.some(alias => norm === normalizeName(alias));
-}
-
 function getDeviceId() {
   let id = "";
   try {
@@ -1240,38 +1408,23 @@ function getDeviceId() {
   return id;
 }
 
-function checkUrlAdminFlag() {
-  try {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("admin") === "yousef") {
-      localStorage.setItem(OWNER_DEVICE_LOCAL_KEY, getDeviceId());
-      if (!getUserName()) {
-        setUserName(OWNER_DISPLAY_NAME);
-      }
-    }
-  } catch {}
-}
+let currentAuthUser = null;
+let authReady = false;
 
 function isAdmin() {
-  const currentName = getUserName();
-  if (!isExactOwnerName(currentName)) return false;
-
-  const myDev = getDeviceId();
-  const cloudOwnerDev = catalogData.adminDeviceId || "";
-  let localOwnerDev = "";
-  try {
-    localOwnerDev = localStorage.getItem(OWNER_DEVICE_LOCAL_KEY) || "";
-  } catch {}
-
-  if (!cloudOwnerDev) {
-    return localOwnerDev === myDev;
+  if (!currentAuthUser || !currentAuthUser.email) return false;
+  if (ALLOWED_ADMIN_EMAILS.length > 0) {
+    const emailLower = String(currentAuthUser.email).trim().toLowerCase();
+    return ALLOWED_ADMIN_EMAILS.some(e => e.trim().toLowerCase() === emailLower);
   }
-  return cloudOwnerDev === myDev;
+  return true;
 }
 
 function defaultCatalogData() {
   return {
     adminDeviceId: "",
+    adminUid: "",
+    announcement: null,
     subjectOverrides: {},
     extraSubjects: [],
     extraExams: {},
@@ -1295,6 +1448,8 @@ function mergeSeededQuestionsIntoCatalog(rawData) {
   merged.subjectVideos = {
     ...(merged.subjectVideos && typeof merged.subjectVideos === "object" ? merged.subjectVideos : {})
   };
+  merged.visitorLogs = Array.isArray(merged.visitorLogs) ? merged.visitorLogs : [];
+  merged.suggestions = Array.isArray(merged.suggestions) ? merged.suggestions : [];
 
   for (const [qKey, seedList] of Object.entries(INITIAL_SEEDED_QUESTIONS)) {
     const currentList = Array.isArray(merged.customQuestions[qKey]) ? merged.customQuestions[qKey] : [];
@@ -1410,7 +1565,7 @@ async function sendOnlineHeartbeat() {
     await setDoc(doc(presenceColRef, devId), {
       deviceId: devId,
       name,
-      isOwner: isExactOwnerName(name),
+      isOwner: isAdmin(),
       lastSeen: Date.now()
     }, { merge: true });
   } catch {}
@@ -1461,36 +1616,63 @@ function ensureAdminPresenceListener() {
       presenceUnsubscribe();
       presenceUnsubscribe = null;
     }
+    if (communityUnsubscribe) {
+      communityUnsubscribe();
+      communityUnsubscribe = null;
+    }
     onlineUsersList = [];
     updateOnlineBadgeDOM();
     return;
   }
 
-  if (presenceUnsubscribe) return;
-
-  presenceUnsubscribe = onSnapshot(presenceColRef, (snap) => {
-    const now = Date.now();
-    const list = [];
-    snap.forEach(docItem => {
-      const d = docItem.data();
-      if (d && d.name && (now - Number(d.lastSeen || 0)) <= ONLINE_TTL_MS) {
-        list.push(d);
-      }
-    });
-    const myDev = getDeviceId();
-    const myName = getUserName();
-    if (myName && !list.some(u => u.deviceId === myDev)) {
-      list.unshift({
-        deviceId: myDev,
-        name: myName,
-        isOwner: true,
-        lastSeen: now
+  if (!presenceUnsubscribe) {
+    presenceUnsubscribe = onSnapshot(presenceColRef, (snap) => {
+      const now = Date.now();
+      const list = [];
+      snap.forEach(docItem => {
+        const d = docItem.data();
+        if (d && d.name && (now - Number(d.lastSeen || 0)) <= ONLINE_TTL_MS) {
+          list.push(d);
+        }
       });
-    }
-    list.sort((a, b) => Number(b.lastSeen || 0) - Number(a.lastSeen || 0));
-    onlineUsersList = list;
-    updateOnlineBadgeDOM();
-  }, () => {});
+      const myDev = getDeviceId();
+      const myName = getUserName();
+      if (myName && !list.some(u => u.deviceId === myDev)) {
+        list.unshift({
+          deviceId: myDev,
+          name: myName,
+          isOwner: true,
+          lastSeen: now
+        });
+      }
+      list.sort((a, b) => Number(b.lastSeen || 0) - Number(a.lastSeen || 0));
+      onlineUsersList = list;
+      updateOnlineBadgeDOM();
+    }, () => {});
+  }
+
+  if (!communityUnsubscribe) {
+    const unsubLogs = onSnapshot(visitorLogsDocRef, (snap) => {
+      if (!snap.exists()) return;
+      const items = Array.isArray(snap.data()?.items) ? snap.data().items : [];
+      catalogData.visitorLogs = items;
+      writeCatalogCache(catalogData);
+      if (state.view === "manage" || state.view === "home") render();
+    }, () => {});
+
+    const unsubSugs = onSnapshot(suggestionsDocRef, (snap) => {
+      if (!snap.exists()) return;
+      const items = Array.isArray(snap.data()?.items) ? snap.data().items : [];
+      catalogData.suggestions = items;
+      writeCatalogCache(catalogData);
+      if (state.view === "manage" || state.view === "home") render();
+    }, () => {});
+
+    communityUnsubscribe = () => {
+      unsubLogs();
+      unsubSugs();
+    };
+  }
 }
 
 function initOnlinePresence() {
@@ -1595,8 +1777,9 @@ function removeMistakeQuestionById(subjectId, mistakeId) {
   render();
 }
 
-function clearMistakesForSubject(subjectId) {
-  if (!confirm("هل تريد مسح أخطاء هذه المادة بالكامل؟")) return;
+async function clearMistakesForSubject(subjectId) {
+  const ok = await openConfirmModal("هل تريد مسح أخطاء هذه المادة بالكامل؟", "مسح أخطاء المادة", "مسح");
+  if (!ok) return;
   const map = getUserMistakesMap();
   delete map[subjectId];
   saveUserMistakesMap(map);
@@ -1626,14 +1809,145 @@ function startMistakesPractice(subjectId) {
   render();
 }
 
+let announcementExpiryTimer = null;
+
+function getActiveAnnouncement() {
+  const announcement = catalogData && catalogData.announcement;
+  if (!announcement || !String(announcement.text || "").trim()) return null;
+  if (announcement.expiresAt && Number(announcement.expiresAt) <= Date.now()) return null;
+  return announcement;
+}
+
+function updateAnnouncementBar() {
+  if (announcementExpiryTimer) clearTimeout(announcementExpiryTimer);
+  announcementExpiryTimer = null;
+  const bar = document.getElementById("announcementBar");
+  if (!bar) return;
+  const announcement = getActiveAnnouncement();
+  if (announcement && announcement.expiresAt && Number(announcement.expiresAt) > Date.now()) {
+    announcementExpiryTimer = setTimeout(updateAnnouncementBar, Math.max(0, Number(announcement.expiresAt) - Date.now() + 50));
+  }
+  if (!announcement || state.view === "name" || state.view === "greeting") {
+    bar.style.display = "none";
+    bar.innerHTML = "";
+    return;
+  }
+
+  let dismissedId = "";
+  try { dismissedId = sessionStorage.getItem("dismissedPlatformAnnouncement") || ""; } catch {}
+  if (dismissedId === String(announcement.id || "")) {
+    bar.style.display = "none";
+    return;
+  }
+
+  bar.innerHTML = `<span>${escapeHTML(announcement.text)}</span><button type="button" class="announcement-close" aria-label="إخفاء الرسالة" title="إخفاء" onclick="closeAnnouncementBar()">×</button>`;
+  bar.style.display = "block";
+}
+
+function closeAnnouncementBar() {
+  const announcement = getActiveAnnouncement();
+  if (announcement) {
+    try { sessionStorage.setItem("dismissedPlatformAnnouncement", String(announcement.id || "")); } catch {}
+  }
+  updateAnnouncementBar();
+}
+
+async function publishAnnouncement() {
+  if (!isAdmin()) return;
+  const input = document.getElementById("announcementTextInput");
+  const durationSelect = document.getElementById("announcementDuration");
+  const message = String(input ? input.value : "").trim();
+  if (!message) {
+    state.manageMsg = "اكتب نص الرسالة أولاً.";
+    render();
+    return;
+  }
+  const duration = durationSelect ? durationSelect.value : "0";
+  const durationMs = Number(duration) || 0;
+  const next = JSON.parse(JSON.stringify(catalogData));
+  next.announcement = {
+    id: "announcement_" + Date.now(),
+    text: message,
+    durationMs,
+    createdAt: Date.now(),
+    expiresAt: durationMs > 0 ? Date.now() + durationMs : 0
+  };
+  await persistCatalog(next);
+  try { sessionStorage.removeItem("dismissedPlatformAnnouncement"); } catch {}
+  state.manageMsg = "تم نشر الرسالة على المنصة.";
+  render();
+}
+
+async function removeAnnouncement() {
+  if (!isAdmin()) return;
+  const next = JSON.parse(JSON.stringify(catalogData));
+  next.announcement = null;
+  await persistCatalog(next);
+  state.manageMsg = "تمت إزالة الرسالة من المنصة.";
+  render();
+}
+
+let subjectsCacheKey = "";
+let cachedSubjectsWithSlots = null;
+let cachedSubjectsWithoutSlots = null;
+let pendingRemoteCatalog = null;
+
+function invalidateSubjectsCache() {
+  subjectsCacheKey = "";
+  cachedSubjectsWithSlots = null;
+  cachedSubjectsWithoutSlots = null;
+}
+
+function showRemoteUpdateNotice(show) {
+  const bar = document.getElementById("remoteUpdateNotice");
+  if (!bar) return;
+  bar.classList.toggle("show", !!show && state.view !== "name" && state.view !== "greeting" && state.view !== "adminAuth");
+}
+
+function applyPendingRemoteCatalog() {
+  if (!pendingRemoteCatalog) return;
+  const preserveLogs = catalogData.visitorLogs || [];
+  const preserveSugs = catalogData.suggestions || [];
+  catalogData = {
+    ...pendingRemoteCatalog,
+    visitorLogs: pendingRemoteCatalog.visitorLogs && pendingRemoteCatalog.visitorLogs.length ? pendingRemoteCatalog.visitorLogs : preserveLogs,
+    suggestions: pendingRemoteCatalog.suggestions && pendingRemoteCatalog.suggestions.length ? pendingRemoteCatalog.suggestions : preserveSugs
+  };
+  pendingRemoteCatalog = null;
+  invalidateSubjectsCache();
+  writeCatalogCache(catalogData);
+  showRemoteUpdateNotice(false);
+  ensureAdminPresenceListener();
+  render();
+}
+
+function isCatalogStructurallyDifferent(a, b) {
+  const pickPublic = (obj) => ({
+    announcement: obj.announcement || null,
+    subjectOverrides: obj.subjectOverrides || {},
+    extraSubjects: obj.extraSubjects || [],
+    extraExams: obj.extraExams || {},
+    customQuestions: obj.customQuestions || {},
+    questionOverrides: obj.questionOverrides || {},
+    slotCapacity: obj.slotCapacity || {},
+    subjectVideos: obj.subjectVideos || {}
+  });
+  return JSON.stringify(pickPublic(a)) !== JSON.stringify(pickPublic(b));
+}
+
 async function persistCatalog(nextCatalog) {
   const merged = mergeSeededQuestionsIntoCatalog(nextCatalog);
   if (isAdmin()) {
     catalogData = merged;
+    invalidateSubjectsCache();
     writeCatalogCache(catalogData);
     setSyncBadge("جاري الحفظ...");
     try {
       await setDoc(catalogDocRef, catalogData, { merge: false });
+      try {
+        await setDoc(visitorLogsDocRef, { items: catalogData.visitorLogs || [] }, { merge: true });
+        await setDoc(suggestionsDocRef, { items: catalogData.suggestions || [] }, { merge: true });
+      } catch {}
       setSyncBadge("متصل بالسحابة ✓");
     } catch (err) {
       console.error("Firestore save error:", err);
@@ -1642,23 +1956,10 @@ async function persistCatalog(nextCatalog) {
   } else {
     catalogData = {
       ...catalogData,
-      adminDeviceId: merged.adminDeviceId || catalogData.adminDeviceId,
       visitorLogs: merged.visitorLogs,
       suggestions: merged.suggestions
     };
     writeCatalogCache(catalogData);
-    setSyncBadge("جاري الإرسال...");
-    try {
-      await setDoc(catalogDocRef, {
-        adminDeviceId: catalogData.adminDeviceId,
-        visitorLogs: catalogData.visitorLogs,
-        suggestions: catalogData.suggestions
-      }, { merge: true });
-      setSyncBadge("متصل بالسحابة ✓");
-    } catch (err) {
-      console.warn("Visitor log sync notice:", err);
-      setSyncBadge("سحابي");
-    }
   }
 }
 
@@ -1666,19 +1967,39 @@ async function recordVisitorEntry(name) {
   const cleanName = String(name || "").trim();
   if (!cleanName) return;
 
-  const next = JSON.parse(JSON.stringify(catalogData));
-  if (!Array.isArray(next.visitorLogs)) next.visitorLogs = [];
-
-  next.visitorLogs.unshift({
+  const entry = {
     id: "vis_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
     name: cleanName,
-    isOwner: isExactOwnerName(cleanName),
+    isOwner: isAdmin(),
     deviceId: getDeviceId(),
     enteredAt: new Date().toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" })
-  });
+  };
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  if (!Array.isArray(next.visitorLogs)) next.visitorLogs = [];
+  next.visitorLogs.unshift(entry);
   next.visitorLogs = next.visitorLogs.slice(0, 300);
 
-  await persistCatalog(next);
+  catalogData.visitorLogs = next.visitorLogs;
+  writeCatalogCache(catalogData);
+
+  setSyncBadge("جاري التسجيل...");
+  try {
+    const snap = await getDoc(visitorLogsDocRef);
+    const existing = snap.exists() && Array.isArray(snap.data()?.items) ? snap.data().items : [];
+    const updated = [entry, ...existing].slice(0, 300);
+    await setDoc(visitorLogsDocRef, { items: updated }, { merge: true });
+    catalogData.visitorLogs = updated;
+    writeCatalogCache(catalogData);
+    setSyncBadge("متصل بالسحابة ✓");
+  } catch {
+    if (isAdmin()) {
+      try {
+        await setDoc(catalogDocRef, { visitorLogs: catalogData.visitorLogs }, { merge: true });
+      } catch {}
+    }
+    setSyncBadge("سحابي");
+  }
 }
 
 async function initCloudCatalog() {
@@ -1691,12 +2012,19 @@ async function initCloudCatalog() {
   try {
     const snap = await getDoc(catalogDocRef);
     if (snap.exists()) {
-      catalogData = mergeSeededQuestionsIntoCatalog(snap.data());
+      const remote = mergeSeededQuestionsIntoCatalog(snap.data());
+      catalogData = {
+        ...remote,
+        visitorLogs: remote.visitorLogs.length ? remote.visitorLogs : catalogData.visitorLogs,
+        suggestions: remote.suggestions.length ? remote.suggestions : catalogData.suggestions
+      };
       writeCatalogCache(catalogData);
       setSyncBadge("متصل بالسحابة ✓");
-    } else {
+    } else if (isAdmin()) {
       await setDoc(catalogDocRef, defaultCatalogData());
       setSyncBadge("متصل بالسحابة ✓");
+    } else {
+      setSyncBadge("سحابي");
     }
   } catch (err) {
     console.warn("Firestore read error:", err);
@@ -1709,19 +2037,30 @@ async function initCloudCatalog() {
   onSnapshot(catalogDocRef, (docSnap) => {
     if (!docSnap.exists()) return;
     const remote = mergeSeededQuestionsIntoCatalog(docSnap.data());
-    if (JSON.stringify(remote) !== JSON.stringify(catalogData)) {
-      catalogData = remote;
-      writeCatalogCache(catalogData);
+    if (isCatalogStructurallyDifferent(remote, catalogData)) {
       setSyncBadge("محدّث ✓");
-      ensureAdminPresenceListener();
-      if (
+      const canRenderImmediately =
         state.view !== "exam" &&
         state.view !== "import" &&
         state.view !== "manage" &&
         state.view !== "greeting" &&
-        !state.editingSlot
-      ) {
+        state.view !== "adminAuth" &&
+        !state.editingSlot;
+      if (canRenderImmediately) {
+        catalogData = {
+          ...remote,
+          visitorLogs: catalogData.visitorLogs,
+          suggestions: catalogData.suggestions
+        };
+        pendingRemoteCatalog = null;
+        invalidateSubjectsCache();
+        writeCatalogCache(catalogData);
+        showRemoteUpdateNotice(false);
+        ensureAdminPresenceListener();
         render();
+      } else {
+        pendingRemoteCatalog = remote;
+        showRemoteUpdateNotice(true);
       }
     }
   }, () => {});
@@ -1801,6 +2140,23 @@ function convertVideoUrlToEmbed(rawUrl) {
 }
 
 function getSubjectsData(includeEmptySlots = false) {
+  const currentKey = JSON.stringify({
+    subjectOverrides: catalogData.subjectOverrides || {},
+    extraSubjects: catalogData.extraSubjects || [],
+    extraExams: catalogData.extraExams || {},
+    customQuestions: catalogData.customQuestions || {},
+    questionOverrides: catalogData.questionOverrides || {},
+    slotCapacity: catalogData.slotCapacity || {},
+    subjectVideos: catalogData.subjectVideos || {}
+  });
+  if (subjectsCacheKey === currentKey) {
+    if (includeEmptySlots && cachedSubjectsWithSlots) return cachedSubjectsWithSlots;
+    if (!includeEmptySlots && cachedSubjectsWithoutSlots) return cachedSubjectsWithoutSlots;
+  } else {
+    subjectsCacheKey = currentKey;
+    cachedSubjectsWithSlots = null;
+    cachedSubjectsWithoutSlots = null;
+  }
   const overrides = catalogData.subjectOverrides || {};
   const extraSubjects = catalogData.extraSubjects || [];
   const extraExamsMap = catalogData.extraExams || {};
@@ -1837,7 +2193,7 @@ function getSubjectsData(includeEmptySlots = false) {
     };
   });
 
-  return [...mergedBase, ...mergedExtra].map(subj => ({
+  const built = [...mergedBase, ...mergedExtra].map(subj => ({
     ...subj,
     exams: subj.exams.map(ex => {
       const qKey = `${subj.id}::${ex.id}`;
@@ -1890,6 +2246,9 @@ function getSubjectsData(includeEmptySlots = false) {
       };
     })
   }));
+  if (includeEmptySlots) cachedSubjectsWithSlots = built;
+  else cachedSubjectsWithoutSlots = built;
+  return built;
 }
 
 function shuffleArray(arr) {
@@ -1999,8 +2358,16 @@ let state = {
   opt3: "",
   tfAns: 0,
   mcqAns: 0,
-  qNote: ""
+  qNote: "",
+  adminEmailInput: "",
+  adminPasswordInput: "",
+  adminAuthError: "",
+  adminAuthLoading: false
 };
+
+try {
+  state.adminEmailInput = localStorage.getItem(ADMIN_EMAIL_STORAGE_KEY) || "";
+} catch {}
 
 function clearGreetingTimer() {
   if (greetingTimerId) {
@@ -2055,7 +2422,7 @@ function startGreetingTypewriter(userName, targetView) {
       return;
     }
 
-    clearInterval(greetingTimerId);
+    clearGreetingTimer();
     greetingTimerId = null;
     state.greetingDone = true;
     const authorEl = document.getElementById("greetingAuthorText");
@@ -2071,8 +2438,119 @@ function continueFromGreeting() {
   render();
 }
 
+/* ====== تسجيل دخول الإدارة (كما هو بدون تغيير في طريقته) ====== */
+function openAdminAuthView() {
+  clearGreetingTimer();
+  state.adminAuthError = "";
+  state.adminPasswordInput = "";
+  state.view = "adminAuth";
+  render();
+}
+
+async function submitAdminLogin() {
+  const emailEl = document.getElementById("adminEmailField");
+  const passEl = document.getElementById("adminPasswordField");
+  const email = ((emailEl ? emailEl.value : state.adminEmailInput) || "").trim();
+  const password = (passEl ? passEl.value : state.adminPasswordInput) || "";
+  state.adminEmailInput = email;
+  state.adminPasswordInput = password;
+
+  if (!email || !password) {
+    state.adminAuthError = "أدخل البريد الإلكتروني وكلمة المرور الخاصة بحساب الإدارة.";
+    render();
+    return;
+  }
+
+  state.adminAuthLoading = true;
+  state.adminAuthError = "";
+  render();
+
+  try {
+    const cred = await signInWithEmailAndPassword(auth, email, password);
+    currentAuthUser = cred.user;
+    try { localStorage.setItem(ADMIN_EMAIL_STORAGE_KEY, email); } catch {}
+    if (!getUserName()) {
+      setUserName(OWNER_DISPLAY_NAME);
+    }
+    state.adminAuthLoading = false;
+    state.adminPasswordInput = "";
+    ensureAdminPresenceListener();
+    await sendOnlineHeartbeat();
+    state.view = "manage";
+    state.manageMsg = "تم تسجيل الدخول بحساب الإدارة بنجاح.";
+    render();
+  } catch (err) {
+    state.adminAuthLoading = false;
+    state.adminAuthError = "بيانات الدخول غير صحيحة أو حساب الإدارة غير مفعّل في Firebase Authentication.";
+    render();
+  }
+}
+
+async function logoutAdmin() {
+  try {
+    await signOut(auth);
+  } catch {}
+  currentAuthUser = null;
+  ensureAdminPresenceListener();
+  if (state.view === "manage" || state.view === "import" || state.view === "adminAuth") {
+    state.view = getUserName() ? "home" : "name";
+  }
+  render();
+}
+
+function renderAdminAuthScreen() {
+  const loggedIn = isAdmin();
+  return `
+    <div class="panel" style="max-width:520px; margin:28px auto;">
+      <div class="panel-header">
+        <h2>🔐 دخول الإدارة (Firebase Auth)</h2>
+        <button type="button" class="btn-secondary" style="width:auto; padding:7px 12px; font-size:13px;" onclick="${getUserName() ? "showHome()" : "openNameScreen()"}">رجوع</button>
+      </div>
+      ${loggedIn ? `
+        <div class="status-box">
+          أنت مسجل حاليًا كمدير عبر الحساب: <strong>${escapeHTML(currentAuthUser.email || "")}</strong>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button type="button" class="btn-success" onclick="openManage()">فتح لوحة الإدارة</button>
+          <button type="button" class="btn-danger-outline" onclick="logoutAdmin()">تسجيل خروج الإدارة</button>
+        </div>
+      ` : `
+        <p style="color:var(--muted); font-size:13.5px; margin-bottom:16px; line-height:1.8;">
+          سجّل الدخول ببريد وكلمة مرور حساب الأدمن في Firebase Authentication لفتح أدوات الإدارة وإضافة/تعديل الأسئلة.
+        </p>
+        ${state.adminAuthError ? `<div class="status-box">${escapeHTML(state.adminAuthError)}</div>` : ""}
+        <div class="field">
+          <label for="adminEmailField">البريد الإلكتروني للأدمن</label>
+          <input
+            id="adminEmailField"
+            type="email"
+            autocomplete="email"
+            placeholder="admin@example.com"
+            value="${escapeHTML(state.adminEmailInput)}"
+            oninput="state.adminEmailInput = this.value; state.adminAuthError = '';"
+          >
+        </div>
+        <div class="field">
+          <label for="adminPasswordField">كلمة المرور</label>
+          <input
+            id="adminPasswordField"
+            type="password"
+            autocomplete="current-password"
+            placeholder="••••••••"
+            value="${escapeHTML(state.adminPasswordInput)}"
+            oninput="state.adminPasswordInput = this.value; state.adminAuthError = '';"
+            onkeydown="if(event.key==='Enter'){ event.preventDefault(); submitAdminLogin(); }"
+          >
+        </div>
+        <button type="button" ${state.adminAuthLoading ? "disabled" : ""} onclick="submitAdminLogin()">
+          ${state.adminAuthLoading ? "جاري التحقق..." : "تسجيل دخول الإدارة"}
+        </button>
+      `}
+    </div>
+  `;
+}
+
 function initDefaultView() {
-  checkUrlAdminFlag();
   applyTheme();
   const savedName = getUserName();
   state.nameInput = savedName;
@@ -2116,45 +2594,25 @@ async function submitUserName() {
     return;
   }
 
-  const isSetupEntry = isOwnerSetupCode(clean);
-  if (!isSetupEntry && !isTwoPartName(clean)) {
+  if (!isTwoPartName(clean)) {
     state.nameError = "من فضلك اكتب اسمك ثنائيًا (كلمتين على الأقل مثل: يوسف السيد).";
     render();
     return;
   }
 
   state.nameError = "";
+  try { sessionStorage.removeItem("dismissedPlatformAnnouncement"); } catch {}
   state.isSubmittingName = true;
   render();
 
   try {
-    const effectiveName = isSetupEntry ? OWNER_DISPLAY_NAME : clean;
-    setUserName(effectiveName);
-
-    const myDev = getDeviceId();
-    let localOwnerDev = "";
-    try { localOwnerDev = localStorage.getItem(OWNER_DEVICE_LOCAL_KEY) || ""; } catch {}
-
-    if (isSetupEntry || (isExactOwnerName(effectiveName) && (!catalogData.adminDeviceId || localOwnerDev === myDev))) {
-      const next = JSON.parse(JSON.stringify(catalogData));
-      next.adminDeviceId = myDev;
-      try { localStorage.setItem(OWNER_DEVICE_LOCAL_KEY, myDev); } catch {}
-      catalogData = mergeSeededQuestionsIntoCatalog(next);
-      writeCatalogCache(catalogData);
-      try {
-        await setDoc(catalogDocRef, catalogData, { merge: false });
-        setSyncBadge("متصل بالسحابة ✓");
-      } catch {
-        setSyncBadge("محلي");
-      }
-    }
-
-    await recordVisitorEntry(effectiveName);
+    setUserName(clean);
+    await recordVisitorEntry(clean);
     await sendOnlineHeartbeat();
     ensureAdminPresenceListener();
 
     state.isSubmittingName = false;
-    startGreetingTypewriter(effectiveName, "home");
+    startGreetingTypewriter(clean, "home");
   } catch (err) {
     state.nameError = "تعذر إتمام الدخول حاليًا، حاول مرة أخرى.";
     state.isSubmittingName = false;
@@ -2177,19 +2635,38 @@ async function submitSuggestion() {
   state.suggestionMsg = "";
   render();
 
-  const next = JSON.parse(JSON.stringify(catalogData));
-  if (!Array.isArray(next.suggestions)) next.suggestions = [];
-  next.suggestions.unshift({
+  const suggestionObj = {
     id: "sug_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
     author: getUserName() || "طالب",
     text,
     createdAt: new Date().toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" })
-  });
+  };
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  if (!Array.isArray(next.suggestions)) next.suggestions = [];
+  next.suggestions.unshift(suggestionObj);
   next.suggestions = next.suggestions.slice(0, 150);
 
   state.suggestionText = "";
   state.isSendingSuggestion = false;
-  await persistCatalog(next);
+
+  try {
+    const snap = await getDoc(suggestionsDocRef);
+    const existing = snap.exists() && Array.isArray(snap.data()?.items) ? snap.data().items : [];
+    const updated = [suggestionObj, ...existing].slice(0, 150);
+    await setDoc(suggestionsDocRef, { items: updated }, { merge: true });
+    catalogData.suggestions = updated;
+    writeCatalogCache(catalogData);
+    setSyncBadge("متصل بالسحابة ✓");
+  } catch {
+    if (isAdmin()) {
+      await persistCatalog(next);
+    } else {
+      catalogData.suggestions = next.suggestions;
+      writeCatalogCache(catalogData);
+    }
+  }
+
   state.suggestionMsg = "وصل اقتراحك ليوسف بنجاح، تسلم يا صاحبي ❤️";
   render();
 }
@@ -2205,7 +2682,8 @@ async function deleteSuggestion(sugId) {
 
 async function clearVisitorLogs() {
   if (!isAdmin()) return;
-  if (!confirm("هل تريد مسح سجل الداخلين بالكامل؟")) return;
+  const ok = await openConfirmModal("هل تريد مسح سجل الداخلين بالكامل؟", "مسح سجل الداخلين", "مسح");
+  if (!ok) return;
   const next = JSON.parse(JSON.stringify(catalogData));
   next.visitorLogs = [];
   await persistCatalog(next);
@@ -2214,14 +2692,18 @@ async function clearVisitorLogs() {
 }
 
 async function bindCurrentDeviceAsAdmin() {
-  if (!isExactOwnerName(getUserName())) return;
+  if (!isAdmin() || !currentAuthUser) {
+    state.manageMsg = "سجّل الدخول بحساب الإدارة أولاً لتثبيت الصلاحية.";
+    render();
+    return;
+  }
   const myDev = getDeviceId();
-  try { localStorage.setItem(OWNER_DEVICE_LOCAL_KEY, myDev); } catch {}
   const next = JSON.parse(JSON.stringify(catalogData));
   next.adminDeviceId = myDev;
+  next.adminUid = currentAuthUser.uid;
   await persistCatalog(next);
   ensureAdminPresenceListener();
-  state.manageMsg = "تم ربط صلاحية الإدارة بجهازك الحالي بنجاح.";
+  state.manageMsg = "تم ربط حساب الإدارة الحالي بجهازك بنجاح.";
   render();
 }
 
@@ -2238,14 +2720,14 @@ function copyAdminDirectLink() {
   url.searchParams.set("admin", "yousef");
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(url.toString()).then(() => {
-      state.manageMsg = "تم نسخ رابط الإدارة المباشر! احتفظ به لفتح لوحة الإدارة من أي جهاز.";
+      state.manageMsg = "تم نسخ رابط المنصة المباشر.";
       render();
     }).catch(() => {
-      state.manageMsg = "رابط الإدارة المباشر: " + url.toString();
+      state.manageMsg = "رابط المنصة المباشر: " + url.toString();
       render();
     });
   } else {
-    state.manageMsg = "رابط الإدارة المباشر: " + url.toString();
+    state.manageMsg = "رابط المنصة المباشر: " + url.toString();
     render();
   }
 }
@@ -2286,9 +2768,14 @@ function getExamById(subjectId, examId, includeEmptySlots = false) {
   return subj.exams.find(e => e.id === examId) || subj.exams[0] || null;
 }
 
-function showHome() {
+async function showHome() {
   if (state.view === "exam" && Object.keys(state.answers).length > 0) {
-    if (!confirm("هل أنت متأكد من الخروج من الامتحان؟ ستفقد إجاباتك الحالية.")) return;
+    const ok = await openConfirmModal(
+      "هل أنت متأكد من الخروج من الامتحان؟ ستفقد إجاباتك الحالية.",
+      "مغادرة الامتحان",
+      "خروج"
+    );
+    if (!ok) return;
   }
   clearActiveExamDraft();
   state.isMistakesMode = false;
@@ -2347,6 +2834,14 @@ function jumpToFirstUnanswered() {
   const idx = state.sessionQuestions.findIndex((_, i) => state.answers[i] === undefined);
   if (idx !== -1) {
     state.currentIndex = idx;
+    saveActiveExamDraft();
+    render();
+  }
+}
+
+function clearCurrentQuestionAnswer() {
+  if (state.answers[state.currentIndex] !== undefined) {
+    delete state.answers[state.currentIndex];
     saveActiveExamDraft();
     render();
   }
@@ -2436,7 +2931,7 @@ function finishExam() {
   const subj = getSubjectById(state.subjectId, false);
   const isMistakesReview = state.isMistakesMode || state.examId === "__mistakes_review__";
   const exam = isMistakesReview
-    ? { id: "__mistakes_review__", title: "مراجعة أخطائي السابقة", questions: state.sessionQuestions }
+    ? { id: "__mistakes_review__", title: "⚠️ مراجعة أخطائي السابقة", questions: state.sessionQuestions }
     : getExamById(state.subjectId, state.examId, false);
 
   const qs = state.sessionQuestions.length ? state.sessionQuestions : (exam ? exam.questions : []);
@@ -2610,7 +3105,8 @@ async function saveEditSlot() {
 
 async function clearSlotQuestion(subjectId, examId, slotIndex) {
   if (!isAdmin()) return;
-  if (!confirm(`هل تريد تفريغ محتوى الخانة رقم ${slotIndex + 1}؟`)) return;
+  const ok = await openConfirmModal(`هل تريد تفريغ محتوى الخانة رقم ${slotIndex + 1}؟`, "تفريغ الخانة", "تفريغ");
+  if (!ok) return;
   const next = JSON.parse(JSON.stringify(catalogData));
   const qKey = `${subjectId}::${examId}`;
   if (Array.isArray(next.customQuestions[qKey]) && next.customQuestions[qKey][slotIndex]) {
@@ -2683,7 +3179,8 @@ async function addVideoToSubject() {
 
 async function removeVideoFromSubject(subjId, videoId) {
   if (!isAdmin()) return;
-  if (!confirm("هل تريد حذف هذا الفيديو من المادة؟")) return;
+  const ok = await openConfirmModal("هل تريد حذف هذا الفيديو من المادة؟", "حذف الفيديو", "حذف");
+  if (!ok) return;
   const next = JSON.parse(JSON.stringify(catalogData));
   if (next.subjectVideos && Array.isArray(next.subjectVideos[subjId])) {
     next.subjectVideos[subjId] = next.subjectVideos[subjId].filter(v => v.id !== videoId);
@@ -2817,7 +3314,6 @@ async function createNewExamInSubject() {
   render();
 }
 
-/* ====== حذف امتحان إضافي وتنظيف أسئلته وبياناته ====== */
 async function deleteExamFromSubject(subjectId, examId, examTitle = "") {
   if (!isAdmin()) return;
   if (!subjectId || !examId || String(examId).endsWith("__past_papers")) {
@@ -2827,9 +3323,12 @@ async function deleteExamFromSubject(subjectId, examId, examTitle = "") {
   }
 
   const confirmLabel = examTitle ? `«${examTitle}»` : "هذا الامتحان";
-  if (!confirm(`هل أنت متأكد من حذف امتحان ${confirmLabel} وجميع أسئلته؟ لا يمكن التراجع عن هذا الإجراء.`)) {
-    return;
-  }
+  const ok = await openConfirmModal(
+    `هل أنت متأكد من حذف امتحان ${confirmLabel} وجميع أسئلته؟ لا يمكن التراجع عن هذا الإجراء.`,
+    "تأكيد حذف الامتحان",
+    "حذف الامتحان"
+  );
+  if (!ok) return;
 
   const next = JSON.parse(JSON.stringify(catalogData));
   if (next.extraExams && Array.isArray(next.extraExams[subjectId])) {
@@ -2927,7 +3426,7 @@ function handleImportData(input) {
   reader.readAsText(file);
 }
 
-/* ====== تقسيم تلقائي بحد أقصى 50 سؤال في كل امتحان (بدون تعديل منطق الشفرة) ====== */
+/* ====== تقسيم تلقائي بحد أقصى 50 سؤال في كل امتحان ====== */
 function getExamsForSubjectFromCatalog(nextCatalog, subjectId) {
   const baseSubj = BASE_SUBJECTS.find(s => s.id === subjectId);
   const extraSubj = (nextCatalog.extraSubjects || []).find(s => s.id === subjectId);
@@ -3585,7 +4084,7 @@ async function saveAllDraftsToSubject() {
 
 async function addManualQuestionFromForm() {
   if (!isAdmin()) {
-    state.statusMsg = "تعذر الحفظ: تأكد أنك مسجل بوضع الإدارة (يوسف السيد الميرى).";
+    state.statusMsg = "تعذر الحفظ: تأكد أنك مسجل بوضع الإدارة.";
     render();
     return;
   }
@@ -4189,18 +4688,45 @@ function renderManage() {
     ? allSlots
     : allSlots.filter(s => !s.__isEmptySlot || s.__slotIndex < 15);
 
+  const currentDurationMs = String((catalogData.announcement && catalogData.announcement.durationMs) ?? "0");
+
   return `
     <div class="panel">
       <div class="panel-header">
         <h2>🛠️ إدارة المنصة والفيديوهات والخانات</h2>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" class="btn-secondary" style="width:auto; padding:8px 12px; font-size:13px;" onclick="bindCurrentDeviceAsAdmin()">تثبيت الإدارة على هذا الجهاز</button>
-          <button type="button" class="btn-secondary" style="width:auto; padding:8px 12px; font-size:13px;" onclick="copyAdminDirectLink()">نسخ رابط الإدارة المباشر</button>
+          <button type="button" class="btn-secondary" style="width:auto; padding:8px 12px; font-size:13px;" onclick="copyAdminDirectLink()">نسخ رابط المنصة</button>
           <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">الرئيسية</button>
         </div>
       </div>
 
       ${state.manageMsg ? `<div class="status-box">${escapeHTML(state.manageMsg)}</div>` : ""}
+
+      <hr style="margin:18px 0; border:none; border-top:1px solid var(--border);">
+      <h3 style="margin-bottom:8px; color:var(--sub-heading);">💬 رسالة تظهر أعلى المنصة</h3>
+      <p style="font-size:13px; color:var(--muted); margin-bottom:10px; line-height:1.7;">
+        اكتب الرسالة التي تريد أن يراها المستخدمون. يمكن لكل مستخدم إخفاؤها بعلامة ×، وستظهر له مرة أخرى عند تسجيل الدخول مجددًا ما دامت منشورة.
+      </p>
+      <div class="field">
+        <label for="announcementTextInput">نص الرسالة:</label>
+        <textarea id="announcementTextInput" rows="3" placeholder="اكتب رسالتك هنا...">${escapeHTML((catalogData.announcement && catalogData.announcement.text) || "")}</textarea>
+      </div>
+      <div class="field">
+        <label for="announcementDuration">مدة بقاء عرض الرسالة على المنصة:</label>
+        <select id="announcementDuration" style="width:100%;">
+          <option value="86400000" ${currentDurationMs === "86400000" ? "selected" : ""}>يوم واحد</option>
+          <option value="259200000" ${currentDurationMs === "259200000" ? "selected" : ""}>3 أيام</option>
+          <option value="604800000" ${currentDurationMs === "604800000" ? "selected" : ""}>أسبوع</option>
+          <option value="2592000000" ${currentDurationMs === "2592000000" ? "selected" : ""}>شهر</option>
+          <option value="0" ${currentDurationMs === "0" ? "selected" : ""}>بدون مدة — حتى أحذفها بنفسي</option>
+        </select>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+        <button type="button" class="btn-success" style="width:auto; padding:9px 16px;" onclick="publishAnnouncement()">نشر الرسالة</button>
+        ${catalogData.announcement ? `<button type="button" class="btn-danger-outline" style="width:auto; padding:9px 16px;" onclick="removeAnnouncement()">إزالة الرسالة من المنصة</button>` : ""}
+      </div>
+      ${catalogData.announcement ? `<div class="status-box" style="margin-bottom:14px;">رسالة منشورة حاليًا${catalogData.announcement.expiresAt ? ` — تنتهي في ${new Date(catalogData.announcement.expiresAt).toLocaleString("ar-EG")}` : " — لن تنتهي إلا عند إزالتها يدويًا"}.</div>` : `<p style="font-size:12px; color:var(--muted); margin-bottom:14px;">لا توجد رسالة منشورة حاليًا.</p>`}
 
       <h3 style="margin-bottom:8px; color:var(--sub-heading);">🎬 إدارة فيديوهات «تعالى أفكرك المنهج بيقول إيه 😉»</h3>
       <p style="font-size:13px; color:var(--muted); margin-bottom:12px; line-height:1.7;">
@@ -4779,6 +5305,18 @@ function renderExam() {
             </label>
           `).join("")}
         </div>
+        ${selected !== undefined ? `
+          <div style="margin-top:10px;">
+            <button
+              type="button"
+              class="btn-secondary"
+              style="width:auto; padding:6px 12px; font-size:12px;"
+              onclick="clearCurrentQuestionAnswer()"
+            >
+              مسح الإجابة المختارة
+            </button>
+          </div>
+        ` : ""}
       </div>
 
       <div class="nav-actions">
@@ -4846,7 +5384,11 @@ function renderResult() {
       }).join("")}
 
       <div class="nav-actions">
-        <button onclick="startExam('${escapeHTML(state.subjectId)}', '${escapeHTML(state.examId)}')">إعادة المحاولة</button>
+        ${res.isMistakesReview ? `
+          <button onclick="startMistakesPractice('${escapeHTML(state.subjectId)}')">إعادة مراجعة أخطاء المادة</button>
+        ` : `
+          <button onclick="startExam('${escapeHTML(state.subjectId)}', '${escapeHTML(state.examId)}')">إعادة المحاولة</button>
+        `}
         ${wrongCount > 0 ? `
           <button class="btn-success" onclick="openMistakesView('${escapeHTML(state.subjectId)}')">مراجعة أخطاء المادة</button>
         ` : ""}
@@ -5021,32 +5563,43 @@ function renderResults() {
 }
 
 function render() {
-  const app = document.getElementById("app");
+  const app = document.getElementById("appViewContent") || document.getElementById("app");
   const headerActions = document.getElementById("headerActions");
   const homeBtn = document.getElementById("homeBtn");
   const adminBadge = document.getElementById("adminBadge");
+  const adminAuthBtn = document.getElementById("adminAuthBtn");
 
   applyTheme();
 
   if (state.view === "name") {
+    updateAnnouncementBar();
+    showRemoteUpdateNotice(false);
     headerActions.style.display = "none";
     app.innerHTML = renderNameScreen();
     return;
   }
 
   if (state.view === "greeting") {
+    updateAnnouncementBar();
+    showRemoteUpdateNotice(false);
     headerActions.style.display = "none";
     app.innerHTML = renderGreetingScreen();
     return;
   }
 
+  updateAnnouncementBar();
+  showRemoteUpdateNotice(!!pendingRemoteCatalog);
   const adminActive = isAdmin();
   headerActions.style.display = "flex";
   homeBtn.style.display = state.view === "home" ? "none" : "inline-block";
   adminBadge.style.display = adminActive ? "inline-block" : "none";
+  if (adminAuthBtn) {
+    adminAuthBtn.textContent = adminActive ? "حساب الإدارة" : "دخول الإدارة";
+  }
   updateOnlineBadgeDOM();
 
-  if (state.view === "subject") app.innerHTML = renderSubjectPage();
+  if (state.view === "adminAuth") app.innerHTML = renderAdminAuthScreen();
+  else if (state.view === "subject") app.innerHTML = renderSubjectPage();
   else if (state.view === "mistakes") app.innerHTML = renderMistakesPage();
   else if (state.view === "exam") app.innerHTML = renderExam();
   else if (state.view === "result") app.innerHTML = renderResult();
@@ -5058,7 +5611,15 @@ function render() {
 }
 
 Object.assign(window, {
+  resolveConfirmModal,
+  applyPendingRemoteCatalog,
+  openAdminAuthView,
+  submitAdminLogin,
+  logoutAdmin,
   submitUserName,
+  publishAnnouncement,
+  removeAnnouncement,
+  closeAnnouncementBar,
   skipGreeting,
   continueFromGreeting,
   hideZekrToast,
@@ -5073,14 +5634,15 @@ Object.assign(window, {
   deleteSuggestion,
   clearVisitorLogs,
   bindCurrentDeviceAsAdmin,
-  openNameScreen,
   copyAdminDirectLink,
+  openNameScreen,
   toggleDarkMode,
   showHome,
   openSubject,
   startExam,
   goToQuestion,
   jumpToFirstUnanswered,
+  clearCurrentQuestionAnswer,
   openBank,
   openResults,
   openManage,
@@ -5121,6 +5683,33 @@ Object.assign(window, {
   saveDraftToSubject,
   saveAllDraftsToSubject,
   addManualQuestionFromForm
+});
+
+onAuthStateChanged(auth, (user) => {
+  currentAuthUser = user || null;
+  authReady = true;
+  ensureAdminPresenceListener();
+  if (user && getUserName()) {
+    sendOnlineHeartbeat();
+  }
+  if (state.view !== "greeting") {
+    render();
+  }
+});
+
+window.addEventListener("pagehide", () => {
+  clearGreetingTimer();
+  if (zekrIntervalId) clearInterval(zekrIntervalId);
+  if (zekrHideTimeoutId) clearTimeout(zekrHideTimeoutId);
+  if (announcementExpiryTimer) clearTimeout(announcementExpiryTimer);
+  if (presenceUnsubscribe) {
+    presenceUnsubscribe();
+    presenceUnsubscribe = null;
+  }
+  if (communityUnsubscribe) {
+    communityUnsubscribe();
+    communityUnsubscribe = null;
+  }
 });
 
 initDefaultView();
