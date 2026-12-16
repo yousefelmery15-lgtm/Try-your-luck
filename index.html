@@ -422,6 +422,46 @@ body.dark .btn-danger-outline:hover:not(:disabled) {
   font-weight: 700;
 }
 
+.recap-box {
+  border: 1.5px solid #93c5fd;
+  background: var(--primary-soft);
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 18px;
+}
+
+body.dark .recap-box {
+  border-color: #1d4ed8;
+}
+
+.video-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+  margin-top: 12px;
+}
+
+.video-frame-wrap {
+  position: relative;
+  width: 100%;
+  padding-top: 56.25%;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0f172a;
+  margin-top: 10px;
+}
+
+.video-frame-wrap iframe,
+.video-frame-wrap video {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
 .shuffle-options {
   display: flex;
   flex-wrap: wrap;
@@ -585,7 +625,7 @@ body.dark .option-label {
   flex-wrap: wrap;
 }
 
-select, input[type="search"], input[type="text"], textarea {
+select, input[type="search"], input[type="text"], input[type="url"], textarea {
   padding: 10px 14px;
   border: 1.5px solid #cbd5e1;
   border-radius: 10px;
@@ -598,6 +638,7 @@ select, input[type="search"], input[type="text"], textarea {
 body.dark select,
 body.dark input[type="search"],
 body.dark input[type="text"],
+body.dark input[type="url"],
 body.dark textarea {
   border-color: #334155;
 }
@@ -1062,6 +1103,7 @@ function defaultCatalogData() {
     customQuestions: JSON.parse(JSON.stringify(INITIAL_SEEDED_QUESTIONS)),
     questionOverrides: {},
     slotCapacity: {},
+    subjectVideos: {},
     visitorLogs: [],
     suggestions: []
   };
@@ -1074,6 +1116,9 @@ function mergeSeededQuestionsIntoCatalog(rawData) {
   };
   merged.customQuestions = {
     ...(merged.customQuestions && typeof merged.customQuestions === "object" ? merged.customQuestions : {})
+  };
+  merged.subjectVideos = {
+    ...(merged.subjectVideos && typeof merged.subjectVideos === "object" ? merged.subjectVideos : {})
   };
 
   for (const [qKey, seedList] of Object.entries(INITIAL_SEEDED_QUESTIONS)) {
@@ -1243,6 +1288,43 @@ function setUserName(name) {
   } catch {}
 }
 
+function convertVideoUrlToEmbed(rawUrl) {
+  const url = String(rawUrl || "").trim();
+  if (!url) return { type: "none", embedUrl: "", rawUrl: "" };
+
+  const ytWatch = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{6,})/);
+  if (ytWatch) {
+    return {
+      type: "iframe",
+      embedUrl: `https://www.youtube.com/embed/${ytWatch[1]}`,
+      rawUrl: url
+    };
+  }
+
+  const driveMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+  if (driveMatch) {
+    return {
+      type: "iframe",
+      embedUrl: `https://drive.google.com/file/d/${driveMatch[1]}/preview`,
+      rawUrl: url
+    };
+  }
+
+  if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(url)) {
+    return {
+      type: "video",
+      embedUrl: url,
+      rawUrl: url
+    };
+  }
+
+  return {
+    type: "iframe",
+    embedUrl: url,
+    rawUrl: url
+  };
+}
+
 function getSubjectsData(includeEmptySlots = false) {
   const overrides = catalogData.subjectOverrides || {};
   const extraSubjects = catalogData.extraSubjects || [];
@@ -1250,6 +1332,7 @@ function getSubjectsData(includeEmptySlots = false) {
   const customQuestionsMap = catalogData.customQuestions || {};
   const questionOverridesMap = catalogData.questionOverrides || {};
   const slotCapacityMap = catalogData.slotCapacity || {};
+  const videosMap = catalogData.subjectVideos || {};
 
   const mergedBase = BASE_SUBJECTS.map(s => {
     const ov = overrides[s.id] || {};
@@ -1261,6 +1344,7 @@ function getSubjectsData(includeEmptySlots = false) {
     return {
       ...s,
       ...ov,
+      videos: Array.isArray(videosMap[s.id]) ? videosMap[s.id] : [],
       exams: [...baseExams, ...extraEx]
     };
   });
@@ -1273,6 +1357,7 @@ function getSubjectsData(includeEmptySlots = false) {
     return {
       ...s,
       ...ov,
+      videos: Array.isArray(videosMap[s.id]) ? videosMap[s.id] : [],
       exams: [...exList, ...(extraExamsMap[s.id] || [])]
     };
   });
@@ -1380,6 +1465,8 @@ let state = {
   greetingDone: false,
   subjectId: null,
   examId: null,
+  recapOpen: false,
+  activeVideoId: "",
   sessionQuestions: [],
   shuffleQuestions: false,
   shuffleOptions: false,
@@ -1411,6 +1498,9 @@ let state = {
   newSubjDesc: "",
   newExamSubjectId: "",
   newExamTitle: "",
+  videoSubjectId: "",
+  videoTitleInput: "",
+  videoUrlInput: "",
   manageSubjectFilter: "",
   slotsExamId: "",
   showAllEmptySlots: false,
@@ -1418,6 +1508,7 @@ let state = {
   importTargetSubject: "",
   importTargetExam: "",
   importType: "mcq",
+  quickCodeText: "",
   extractedText: "",
   statusMsg: "",
   isExtracting: false,
@@ -1509,6 +1600,7 @@ function initDefaultView() {
       state.editDesc = subjects[0].desc;
     }
     if (!state.newExamSubjectId) state.newExamSubjectId = subjects[0].id;
+    if (!state.videoSubjectId) state.videoSubjectId = subjects[0].id;
     if (!state.manageSubjectFilter) {
       state.manageSubjectFilter = subjects[0].id;
       state.slotsExamId = subjects[0].exams[0] ? subjects[0].exams[0].id : "";
@@ -1710,6 +1802,8 @@ function openSubject(subjectId) {
   const subj = getSubjectById(subjectId, false);
   if (!subj) return;
   state.subjectId = subj.id;
+  state.recapOpen = subj.videos && subj.videos.length > 0;
+  state.activeVideoId = (subj.videos && subj.videos[0]) ? subj.videos[0].id : "";
   state.view = "subject";
   render();
 }
@@ -1773,6 +1867,7 @@ function openManage() {
     state.editTitle = current.title;
     state.editEmoji = current.emoji;
     state.editDesc = current.desc;
+    if (!state.videoSubjectId) state.videoSubjectId = current.id;
     if (!state.manageSubjectFilter) state.manageSubjectFilter = current.id;
     const filterSubj = subjects.find(s => s.id === state.manageSubjectFilter) || current;
     if (!filterSubj.exams.some(e => e.id === state.slotsExamId)) {
@@ -2024,6 +2119,52 @@ async function addMoreSlotsCapacity(subjectId, examId, extraCount = 20) {
   render();
 }
 
+async function addVideoToSubject() {
+  if (!isAdmin()) return;
+  const subjSelect = document.getElementById("videoSubjectSelect");
+  const titleEl = document.getElementById("videoTitleInput");
+  const urlEl = document.getElementById("videoUrlInput");
+
+  const subjId = ((subjSelect ? subjSelect.value : state.videoSubjectId) || "").trim();
+  const title = ((titleEl ? titleEl.value : state.videoTitleInput) || "").trim();
+  const url = ((urlEl ? urlEl.value : state.videoUrlInput) || "").trim();
+
+  if (!subjId || !title || !url) {
+    state.manageMsg = "اختر المادة واكتب عنوان الفيديو ورابطه (يوتيوب أو جوجل درايف) أولاً.";
+    render();
+    return;
+  }
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  if (!next.subjectVideos || typeof next.subjectVideos !== "object") next.subjectVideos = {};
+  if (!Array.isArray(next.subjectVideos[subjId])) next.subjectVideos[subjId] = [];
+
+  next.subjectVideos[subjId].push({
+    id: "vid_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+    title,
+    url
+  });
+
+  state.videoSubjectId = subjId;
+  state.videoTitleInput = "";
+  state.videoUrlInput = "";
+  await persistCatalog(next);
+  state.manageMsg = `تم إضافة فيديو «${title}» في قسم (تعالى أفكرك المنهج بيقول إيه 😉).`;
+  render();
+}
+
+async function removeVideoFromSubject(subjId, videoId) {
+  if (!isAdmin()) return;
+  if (!confirm("هل تريد حذف هذا الفيديو من المادة؟")) return;
+  const next = JSON.parse(JSON.stringify(catalogData));
+  if (next.subjectVideos && Array.isArray(next.subjectVideos[subjId])) {
+    next.subjectVideos[subjId] = next.subjectVideos[subjId].filter(v => v.id !== videoId);
+  }
+  await persistCatalog(next);
+  state.manageMsg = "تم حذف الفيديو بنجاح.";
+  render();
+}
+
 function handleSelectEditSubject(subjId) {
   state.editSubjectId = subjId;
   const s = getSubjectById(subjId, true);
@@ -2182,7 +2323,8 @@ function handleImportData(input) {
         extraExams: data.extraExams && typeof data.extraExams === "object" ? data.extraExams : catalogData.extraExams,
         customQuestions: data.customQuestions && typeof data.customQuestions === "object" ? data.customQuestions : catalogData.customQuestions,
         questionOverrides: data.questionOverrides && typeof data.questionOverrides === "object" ? data.questionOverrides : catalogData.questionOverrides,
-        slotCapacity: data.slotCapacity && typeof data.slotCapacity === "object" ? data.slotCapacity : catalogData.slotCapacity
+        slotCapacity: data.slotCapacity && typeof data.slotCapacity === "object" ? data.slotCapacity : catalogData.slotCapacity,
+        subjectVideos: data.subjectVideos && typeof data.subjectVideos === "object" ? data.subjectVideos : catalogData.subjectVideos
       };
       await persistCatalog(next);
       state.manageMsg = "تم استيراد بيانات المنصة ورفعها للسحابة بنجاح.";
@@ -2192,6 +2334,85 @@ function handleImportData(input) {
     render();
   };
   reader.readAsText(file);
+}
+
+async function importQuickExamCode() {
+  if (!isAdmin()) return;
+  const rawEl = document.getElementById("quickExamCodeArea");
+  const raw = ((rawEl ? rawEl.value : state.quickCodeText) || "").trim();
+  state.quickCodeText = raw;
+
+  if (!raw) {
+    state.statusMsg = "الصق شفرة الامتحان الجاهزة أولاً في المربع.";
+    render();
+    return;
+  }
+
+  let parsedPayload;
+  try {
+    const cleanJson = raw
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+    parsedPayload = JSON.parse(cleanJson);
+  } catch {
+    state.statusMsg = "الشفرة غير مكتملة أو بها خطأ؛ تأكد من نسخها بالكامل.";
+    render();
+    return;
+  }
+
+  const list = Array.isArray(parsedPayload)
+    ? parsedPayload
+    : (Array.isArray(parsedPayload.questions) ? parsedPayload.questions : null);
+
+  if (!list || !list.length) {
+    state.statusMsg = "الشفرة لا تحتوي على أسئلة صالحة.";
+    render();
+    return;
+  }
+
+  const { subj, examId } = resolveTargetSubjectAndExam();
+  if (!subj || !examId) {
+    state.statusMsg = "اختر المادة والامتحان أولاً.";
+    render();
+    return;
+  }
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  const qKey = `${subj.id}::${examId}`;
+  let added = 0;
+
+  for (const item of list) {
+    if (!item || !String(item.q || "").trim()) continue;
+    const isTf = item.type === "tf";
+    const opts = isTf
+      ? ["صح", "خطأ"]
+      : (Array.isArray(item.options) ? item.options.map(o => String(o || "").trim()).filter(Boolean) : []);
+    if (opts.length < 2) continue;
+    const ans = Number(item.answer);
+    const safeAns = !Number.isNaN(ans) && ans >= 0 && ans < opts.length ? ans : 0;
+
+    placeQuestionIntoNextSlot(next, qKey, {
+      type: isTf ? "tf" : "mcq",
+      q: String(item.q).trim(),
+      options: opts,
+      answer: safeAns,
+      note: String(item.note || "").trim()
+    });
+    added++;
+  }
+
+  if (!added) {
+    state.statusMsg = "لم يتم العثور على أسئلة صالحة داخل الشفرة.";
+    render();
+    return;
+  }
+
+  state.quickCodeText = "";
+  await persistCatalog(next);
+  const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
+  state.statusMsg = `تم استيراد ${added} سؤال من الشفرة وتوزيعهم في الخانات بنجاح (${syncText})!`;
+  render();
 }
 
 function fixArabicPdfLine(line) {
@@ -2841,7 +3062,10 @@ function renderHome() {
             <div>
               <h3>${escapeHTML(s.title)}</h3>
               <p>${escapeHTML(s.desc)}</p>
-              <span class="badge">${s.exams.length} امتحان</span>
+              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
+                <span class="badge">${s.exams.length} امتحان</span>
+                ${s.videos && s.videos.length ? `<span class="badge">🎬 ${s.videos.length} فيديو شرح</span>` : ""}
+              </div>
             </div>
           </div>
           <div class="subject-row-action">
@@ -2876,15 +3100,15 @@ function renderHome() {
       ${adminActive ? `
         <div class="card">
           <div class="emoji">🛠️</div>
-          <h3>إدارة المنصة والخانات</h3>
-          <p>شوف سجل الداخلين والاقتراحات، وتحكم في الـ 100 خانة وإضافة الامتحانات.</p>
+          <h3>إدارة المنصة والخانات والفيديوهات</h3>
+          <p>إضافة فيديوهات الشرح لكل مادة، متابعة الداخلين والاقتراحات، والتحكم في الـ 100 خانة.</p>
           <button onclick="openManage()">فتح الإدارة</button>
         </div>
 
         <div class="card">
           <div class="emoji">📄</div>
-          <h3>إضافة أسئلة بالخط الأفقي / PDF / صورة</h3>
-          <p>افصل الأسئلة بخط أفقي وحدد الإجابة واوزعها تلقائيًا على الخانات.</p>
+          <h3>إضافة أسئلة بالشفرة / الخط الأفقي / PDF</h3>
+          <p>الصق شفرة الامتحان الجاهزة أو افصل الأسئلة بخط أفقي لتوزيعها تلقائيًا.</p>
           <button onclick="openImport()">إضافة أسئلة</button>
         </div>
       ` : ""}
@@ -2929,6 +3153,10 @@ function renderSubjectPage() {
   const subj = getSubjectById(state.subjectId, false);
   if (!subj) return renderHome();
 
+  const videos = Array.isArray(subj.videos) ? subj.videos : [];
+  const selectedVideo = videos.find(v => v.id === state.activeVideoId) || videos[0] || null;
+  const embedInfo = selectedVideo ? convertVideoUrlToEmbed(selectedVideo.url) : null;
+
   return `
     <div class="panel">
       <div class="panel-header">
@@ -2940,6 +3168,72 @@ function renderSubjectPage() {
           </div>
         </div>
         <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع للمواد</button>
+      </div>
+
+      <div class="recap-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:800; font-size:16px; color:var(--primary-text);">🎬 تعالى أفكرك المنهج بيقول إيه 😉</div>
+            <div style="font-size:12px; color:var(--muted); margin-top:2px;">
+              فيديوهات ملخص سريع للمادة بالذكاء الاصطناعي عشان تلم المنهج قبل ما تحل
+            </div>
+          </div>
+          <button
+            type="button"
+            class="btn-secondary"
+            style="width:auto; padding:7px 14px; font-size:13px;"
+            onclick="state.recapOpen = !state.recapOpen; render();"
+          >
+            ${state.recapOpen ? "إخفاء الفيديوهات" : `عرض الشرح (${videos.length})`}
+          </button>
+        </div>
+
+        ${state.recapOpen ? `
+          ${videos.length === 0 ? `
+            <div class="video-card" style="text-align:center; color:var(--muted); font-size:13px;">
+              لسه مفيش فيديوهات شرح مرفوعة للمادة دي — جاري تجهيز الملخص قريبًا 😉
+            </div>
+          ` : `
+            <div class="video-card">
+              ${videos.length > 1 ? `
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+                  ${videos.map((v, idx) => `
+                    <button
+                      type="button"
+                      class="${selectedVideo && selectedVideo.id === v.id ? "" : "btn-secondary"}"
+                      style="width:auto; padding:6px 12px; font-size:12px;"
+                      onclick="state.activeVideoId = '${escapeHTML(v.id)}'; render();"
+                    >
+                      ${idx + 1}. ${escapeHTML(v.title)}
+                    </button>
+                  `).join("")}
+                </div>
+              ` : ""}
+
+              ${selectedVideo ? `
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <strong style="color:var(--text-strong);">▶️ ${escapeHTML(selectedVideo.title)}</strong>
+                  <a href="${escapeHTML(selectedVideo.url)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--primary-text); font-weight:700;">
+                    فتح الفيديو في نافذة خارجية ↗
+                  </a>
+                </div>
+                ${embedInfo && embedInfo.type === "video" ? `
+                  <div class="video-frame-wrap">
+                    <video controls src="${escapeHTML(embedInfo.embedUrl)}"></video>
+                  </div>
+                ` : embedInfo && embedInfo.embedUrl ? `
+                  <div class="video-frame-wrap">
+                    <iframe
+                      src="${escapeHTML(embedInfo.embedUrl)}"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowfullscreen
+                    ></iframe>
+                  </div>
+                ` : ""}
+              ` : ""}
+            </div>
+          `}
+        ` : ""}
       </div>
 
       <div class="shuffle-options">
@@ -3053,6 +3347,10 @@ function renderManage() {
     : null;
   if (activeExam) state.slotsExamId = activeExam.id;
 
+  const videoSubj = subjects.find(s => s.id === state.videoSubjectId) || subjects[0];
+  if (videoSubj && state.videoSubjectId !== videoSubj.id) state.videoSubjectId = videoSubj.id;
+  const videoSubjList = videoSubj && Array.isArray(videoSubj.videos) ? videoSubj.videos : [];
+
   const visitorLogs = Array.isArray(catalogData.visitorLogs) ? catalogData.visitorLogs : [];
   const suggestionsList = Array.isArray(catalogData.suggestions) ? catalogData.suggestions : [];
 
@@ -3065,7 +3363,7 @@ function renderManage() {
   return `
     <div class="panel">
       <div class="panel-header">
-        <h2>🛠️ إدارة المنصة والداخلين والخانات</h2>
+        <h2>🛠️ إدارة المنصة والفيديوهات والخانات</h2>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" class="btn-secondary" style="width:auto; padding:8px 12px; font-size:13px;" onclick="bindCurrentDeviceAsAdmin()">تثبيت الإدارة على هذا الجهاز</button>
           <button type="button" class="btn-secondary" style="width:auto; padding:8px 12px; font-size:13px;" onclick="copyAdminDirectLink()">نسخ رابط الإدارة المباشر</button>
@@ -3074,6 +3372,51 @@ function renderManage() {
       </div>
 
       ${state.manageMsg ? `<div class="status-box">${escapeHTML(state.manageMsg)}</div>` : ""}
+
+      <h3 style="margin-bottom:8px; color:var(--sub-heading);">🎬 إدارة فيديوهات «تعالى أفكرك المنهج بيقول إيه 😉»</h3>
+      <p style="font-size:13px; color:var(--muted); margin-bottom:12px; line-height:1.7;">
+        ارفع فيديو الملخص (من NotebookLM) على YouTube (غير مدرج) أو Google Drive والصق الرابط هنا ليظهر للطلاب داخل المادة.
+      </p>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>اختر المادة:</label>
+          <select id="videoSubjectSelect" style="width:100%;" onchange="state.videoSubjectId = this.value; render();">
+            ${subjects.map(s => `
+              <option value="${escapeHTML(s.id)}" ${videoSubj && videoSubj.id === s.id ? "selected" : ""}>${escapeHTML(s.emoji)} ${escapeHTML(s.title)}</option>
+            `).join("")}
+          </select>
+        </div>
+        <div class="field">
+          <label>عنوان الفيديو:</label>
+          <input id="videoTitleInput" type="text" placeholder="مثال: ملخص المنهج كامل في 5 دقايق" value="${escapeHTML(state.videoTitleInput)}" oninput="state.videoTitleInput = this.value;">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>رابط الفيديو (YouTube أو Google Drive):</label>
+        <input id="videoUrlInput" type="url" placeholder="https://youtu.be/... أو https://drive.google.com/file/d/..." value="${escapeHTML(state.videoUrlInput)}" oninput="state.videoUrlInput = this.value;">
+      </div>
+
+      <button type="button" class="btn-success" onclick="addVideoToSubject()">+ إضافة الفيديو للمادة</button>
+
+      ${videoSubjList.length > 0 ? `
+        <div style="margin-top:12px;">
+          ${videoSubjList.map((v, idx) => `
+            <div class="slot-row">
+              <div style="flex:1;">
+                <strong>${idx + 1}. ${escapeHTML(v.title)}</strong>
+                <div style="font-size:12px; color:var(--muted); word-break:break-all; margin-top:2px;">${escapeHTML(v.url)}</div>
+              </div>
+              <button type="button" class="btn-danger-outline" style="width:auto; padding:6px 12px; font-size:12px;" onclick="removeVideoFromSubject('${escapeHTML(videoSubj.id)}', '${escapeHTML(v.id)}')">
+                حذف
+              </button>
+            </div>
+          `).join("")}
+        </div>
+      ` : ""}
+
+      <hr style="margin:24px 0; border:none; border-top:1px solid var(--border);">
 
       <h3 style="margin-bottom:10px; color:var(--sub-heading);">👤 سجل الداخلين للمنصة (${visitorLogs.length}) — ظاهر لك أنت فقط</h3>
       <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
@@ -3321,7 +3664,7 @@ function renderImport() {
   return `
     <div class="panel">
       <div class="panel-header">
-        <h2>📄 إضافة أسئلة (خط أفقي بين الأسئلة / PDF / صورة)</h2>
+        <h2>📄 إضافة أسئلة (شفرة سريعة / خط أفقي / PDF / صورة)</h2>
         <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع</button>
       </div>
 
@@ -3347,6 +3690,24 @@ function renderImport() {
           </select>
         </div>
       </div>
+
+      <div class="draft-card" style="border-color:#93c5fd; background:var(--primary-soft);">
+        <div style="font-weight:800; color:var(--primary-text); margin-bottom:6px;">⚡ استيراد شفرة امتحان جاهزة بضغطة واحدة</div>
+        <div style="font-size:12.5px; color:var(--muted); margin-bottom:10px; line-height:1.6;">
+          ابعت أي امتحان للمساعد واطلب منه «شفرة الامتحان»، والصقها هنا لتنزل كل الأسئلة والإجابات في الخانات فوراً.
+        </div>
+        <div class="field" style="margin-bottom:10px;">
+          <textarea
+            id="quickExamCodeArea"
+            style="min-height:95px; direction:ltr; text-align:left; font-family:monospace; font-size:12px;"
+            placeholder='[{"type":"mcq","q":"...","options":["...","..."],"answer":0}]'
+            oninput="state.quickCodeText = this.value;"
+          >${escapeHTML(state.quickCodeText)}</textarea>
+        </div>
+        <button type="button" class="btn-success" onclick="importQuickExamCode()">استيراد الشفرة للخانات الآن</button>
+      </div>
+
+      <hr style="margin:20px 0; border:none; border-top:1px solid var(--border);">
 
       <div class="form-grid">
         <div class="upload-box">
@@ -3857,12 +4218,15 @@ Object.assign(window, {
   saveEditSlot,
   clearSlotQuestion,
   addMoreSlotsCapacity,
+  addVideoToSubject,
+  removeVideoFromSubject,
   handleSelectEditSubject,
   saveEditedSubject,
   createNewSubject,
   createNewExamInSubject,
   exportPlatformData,
   handleImportData,
+  importQuickExamCode,
   handlePdfUpload,
   handleImagesUpload,
   autoParseDrafts,
