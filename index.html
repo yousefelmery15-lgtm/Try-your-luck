@@ -110,6 +110,34 @@ header p {
   background: rgba(255,255,255,0.26);
 }
 
+.online-pill {
+  background: rgba(16, 185, 129, 0.24);
+  border: 1px solid rgba(110, 231, 183, 0.55);
+  color: #ecfdf5;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+}
+
+.online-pill:hover {
+  background: rgba(16, 185, 129, 0.36);
+}
+
+.online-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 8px #4ade80;
+  display: inline-block;
+}
+
 .admin-tag {
   background: rgba(34,197,94,0.22);
   border: 1px solid rgba(134,239,172,0.55);
@@ -171,6 +199,15 @@ body.dark .greeting-toast-card {
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), 0 0 24px rgba(59, 130, 246, 0.2);
 }
 
+.greeting-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
 .greeting-badge {
   display: inline-block;
   background: var(--primary-soft);
@@ -179,7 +216,6 @@ body.dark .greeting-toast-card {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 800;
-  margin-bottom: 14px;
 }
 
 .greeting-body {
@@ -216,6 +252,95 @@ body.dark .greeting-toast-card {
 @keyframes blinkCursor {
   0%, 49% { opacity: 1; }
   50%, 100% { opacity: 0; }
+}
+
+.zekr-toast {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  right: 20px;
+  max-width: 440px;
+  margin: 0 auto;
+  z-index: 9999;
+  background: linear-gradient(135deg, #065f46, #059669);
+  color: #ffffff;
+  border: 1.5px solid #6ee7b7;
+  border-radius: 18px;
+  padding: 15px 18px;
+  box-shadow: 0 14px 35px rgba(5, 150, 105, 0.35), 0 4px 12px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  display: none;
+  animation: slideUpZekr .35s ease;
+}
+
+.zekr-toast.show {
+  display: block;
+}
+
+.zekr-toast-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  opacity: .9;
+  margin-bottom: 5px;
+  font-weight: 700;
+}
+
+.zekr-toast-body {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.7;
+}
+
+@keyframes slideUpZekr {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.online-panel-box {
+  background: var(--surface);
+  border: 1.5px solid #6ee7b7;
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 18px;
+  box-shadow: var(--shadow);
+}
+
+body.dark .online-panel-box {
+  border-color: #059669;
+}
+
+.online-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.online-chip {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+body.dark .online-chip {
+  background: #064e3b;
+  color: #d1fae5;
+  border-color: #047857;
 }
 
 .section-title {
@@ -420,6 +545,16 @@ body.dark .btn-danger-outline:hover:not(:disabled) {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
+}
+
+.badge-danger {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+body.dark .badge-danger {
+  background: #7f1d1d;
+  color: #fecaca;
 }
 
 .recap-box {
@@ -895,6 +1030,10 @@ footer {
       <p>اختبر معلوماتك واستعد لامتحاناتك بكل سهولة — بدون وقت ولا ضغط</p>
     </div>
     <div class="header-actions" id="headerActions" style="display:none;">
+      <button type="button" class="online-pill" id="onlineCountPill" style="display:none;" onclick="toggleOnlineDrawer()">
+        <span class="online-dot"></span>
+        <span id="onlineCountText">أونلاين الآن: 1</span>
+      </button>
       <span class="sync-pill" id="syncStatus">سحابي</span>
       <span class="admin-tag" id="adminBadge" style="display:none;">وضع الإدارة (يوسف)</span>
       <button class="home-btn" id="themeBtn" onclick="toggleDarkMode()">الوضع الليلي</button>
@@ -903,6 +1042,14 @@ footer {
     </div>
   </div>
 </header>
+
+<div id="zekrToast" class="zekr-toast" onclick="hideZekrToast()">
+  <div class="zekr-toast-head">
+    <span>🌿 تذكير وذكر لله</span>
+    <span>اضغط للإغلاق</span>
+  </div>
+  <div id="zekrToastText" class="zekr-toast-body">اللهم صلِّ وسلم وبارك على سيدنا محمد ﷺ</div>
+</div>
 
 <main class="container" id="app"></main>
 
@@ -913,7 +1060,14 @@ footer {
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  collection,
+  onSnapshot
+} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 if (window.pdfjsLib) {
   pdfjsLib.GlobalWorkerOptions.workerSrc =
@@ -929,7 +1083,19 @@ const EXACT_OWNER_NAMES = [
 ];
 
 const PAST_PAPERS_EXAM_TITLE = "اختبارات سنين سابقة";
-const MIN_QUESTION_SLOTS = 100;
+const MIN_QUESTION_SLOTS = 50;
+const MAX_QUESTIONS_PER_EXAM = 50;
+const ONLINE_TTL_MS = 120 * 1000;
+
+const AZKAR_LIST = [
+  "اللهم صلِّ وسلم وبارك على سيدنا محمد ﷺ",
+  "سبحان الله وبحمده، سبحان الله العظيم 🌿",
+  "لا إله إلا أنت سبحانك إني كنت من الظالمين 🤍",
+  "أستغفر الله العظيم الذي لا إله إلا هو الحي القيوم وأتوب إليه ✨",
+  "لا حول ولا قوة إلا بالله العلي العظيم 💫",
+  "الحمد لله حمداً كثيراً طيباً مباركاً فيه 🌸",
+  "اللهم افتح علينا فتوح العارفين ووفقنا في امتحاناتنا يا رب 🤲"
+];
 
 const INITIAL_SEEDED_QUESTIONS = {
   "cultural_issues::cultural_issues__past_papers": [
@@ -986,6 +1152,7 @@ const firebaseConfig = {
 const appFb = initializeApp(firebaseConfig);
 const db = getFirestore(appFb);
 const catalogDocRef = doc(db, "platform", "catalog_v3");
+const presenceColRef = collection(db, "presence_v1");
 
 const RAW_SUBJECT_TITLES = [
   { id: "psych_history", emoji: "📜", title: "تاريخ علم النفس", desc: "امتحانات ومراجعات مادة تاريخ علم النفس." },
@@ -1016,11 +1183,18 @@ const BASE_SUBJECTS = RAW_SUBJECT_TITLES.map(s => ({
 const USER_NAME_KEY = "try_luck_user_name_v3";
 const DEVICE_ID_KEY = "try_luck_device_id_v1";
 const RESULTS_KEY = "try_luck_exam_results_v1";
+const MISTAKES_KEY = "try_luck_user_mistakes_v1";
 const CATALOG_CACHE_KEY = "try_luck_catalog_cache_v3";
 const THEME_KEY = "try_luck_theme_v1";
 const OWNER_DEVICE_LOCAL_KEY = "try_luck_owner_device_v1";
 
 let greetingTimerId = null;
+let zekrIntervalId = null;
+let zekrHideTimeoutId = null;
+let zekrCursor = 0;
+let onlineUsersList = [];
+let showOnlineDrawer = false;
+let presenceUnsubscribe = null;
 
 function normalizeName(name) {
   return String(name || "")
@@ -1153,6 +1327,243 @@ function setSyncBadge(text) {
   if (el) el.textContent = text;
 }
 
+/* ====== تذكير بالصلاة على النبي والأذكار كل 3 دقايق ====== */
+function showZekrToast() {
+  const toast = document.getElementById("zekrToast");
+  const textEl = document.getElementById("zekrToastText");
+  if (!toast || !textEl) return;
+
+  textEl.textContent = AZKAR_LIST[zekrCursor % AZKAR_LIST.length];
+  zekrCursor++;
+
+  toast.classList.add("show");
+  if (zekrHideTimeoutId) clearTimeout(zekrHideTimeoutId);
+  zekrHideTimeoutId = setTimeout(() => {
+    hideZekrToast();
+  }, 6000);
+}
+
+function hideZekrToast() {
+  const toast = document.getElementById("zekrToast");
+  if (toast) toast.classList.remove("show");
+  if (zekrHideTimeoutId) {
+    clearTimeout(zekrHideTimeoutId);
+    zekrHideTimeoutId = null;
+  }
+}
+
+function startZekrReminderLoop() {
+  if (zekrIntervalId) clearInterval(zekrIntervalId);
+  zekrIntervalId = setInterval(() => {
+    showZekrToast();
+  }, 3 * 60 * 1000);
+}
+
+/* ====== المتواجدون أونلاين الآن (ظاهر للمدير فقط) ====== */
+async function sendOnlineHeartbeat() {
+  const name = getUserName();
+  if (!name) return;
+  const devId = getDeviceId();
+  try {
+    await setDoc(doc(presenceColRef, devId), {
+      deviceId: devId,
+      name,
+      isOwner: isExactOwnerName(name),
+      lastSeen: Date.now()
+    }, { merge: true });
+  } catch {}
+}
+
+function updateOnlineBadgeDOM() {
+  const pill = document.getElementById("onlineCountPill");
+  const countText = document.getElementById("onlineCountText");
+  const drawerEl = document.getElementById("onlineDrawerContainer");
+  const adminActive = isAdmin();
+
+  if (!adminActive) {
+    showOnlineDrawer = false;
+    if (pill) pill.style.display = "none";
+    if (drawerEl) drawerEl.innerHTML = "";
+    return;
+  }
+
+  if (pill) pill.style.display = "inline-flex";
+  const activeCount = Math.max(1, onlineUsersList.length);
+  if (countText) {
+    countText.textContent = `أونلاين الآن: ${activeCount}`;
+  }
+  if (drawerEl) {
+    drawerEl.innerHTML = renderOnlineDrawerContent();
+  }
+}
+
+function toggleOnlineDrawer() {
+  if (!isAdmin()) return;
+  showOnlineDrawer = !showOnlineDrawer;
+  if (state.view === "home") {
+    render();
+  } else {
+    state.view = "home";
+    render();
+  }
+}
+
+function ensureAdminPresenceListener() {
+  if (!isAdmin()) {
+    if (presenceUnsubscribe) {
+      presenceUnsubscribe();
+      presenceUnsubscribe = null;
+    }
+    onlineUsersList = [];
+    updateOnlineBadgeDOM();
+    return;
+  }
+
+  if (presenceUnsubscribe) return;
+
+  presenceUnsubscribe = onSnapshot(presenceColRef, (snap) => {
+    const now = Date.now();
+    const list = [];
+    snap.forEach(docItem => {
+      const d = docItem.data();
+      if (d && d.name && (now - Number(d.lastSeen || 0)) <= ONLINE_TTL_MS) {
+        list.push(d);
+      }
+    });
+    const myDev = getDeviceId();
+    const myName = getUserName();
+    if (myName && !list.some(u => u.deviceId === myDev)) {
+      list.unshift({
+        deviceId: myDev,
+        name: myName,
+        isOwner: true,
+        lastSeen: now
+      });
+    }
+    list.sort((a, b) => Number(b.lastSeen || 0) - Number(a.lastSeen || 0));
+    onlineUsersList = list;
+    updateOnlineBadgeDOM();
+  }, () => {});
+}
+
+function initOnlinePresence() {
+  sendOnlineHeartbeat();
+  setInterval(sendOnlineHeartbeat, 35 * 1000);
+  ensureAdminPresenceListener();
+}
+
+function renderOnlineDrawerContent() {
+  if (!isAdmin() || !showOnlineDrawer) return "";
+  const users = onlineUsersList.length
+    ? onlineUsersList
+    : (getUserName() ? [{ name: getUserName(), isOwner: true }] : []);
+
+  return `
+    <div class="online-panel-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+        <strong style="color:var(--text-strong); font-size:14px;">
+          🟢 المتواجدون على المنصة الآن (${users.length}) — ظاهر لك أنت فقط
+        </strong>
+        <button type="button" class="btn-secondary" style="width:auto; padding:4px 10px; font-size:12px;" onclick="showOnlineDrawer = false; render();">
+          إغلاق
+        </button>
+      </div>
+      <div class="online-chips">
+        ${users.map(u => `
+          <span class="online-chip">
+            <span class="online-dot"></span>
+            ${escapeHTML(u.name)}
+            ${u.isOwner ? `<span>(المالك)</span>` : ""}
+          </span>
+        `).join("")}
+      </div>
+    </div>
+  `;
+}
+
+/* ====== سجل الأسئلة التي أخطأ بها المستخدم لكل مادة ====== */
+function getUserMistakesMap() {
+  const data = readJsonStorage(MISTAKES_KEY, {});
+  return data && typeof data === "object" ? data : {};
+}
+
+function saveUserMistakesMap(map) {
+  try {
+    localStorage.setItem(MISTAKES_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+function getTotalMistakesCount() {
+  const map = getUserMistakesMap();
+  return Object.values(map).reduce((sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0), 0);
+}
+
+function recordMistakeQuestion(subjectId, subjectTitle, questionObj) {
+  if (!subjectId || !questionObj || !questionObj.q) return;
+  const map = getUserMistakesMap();
+  if (!Array.isArray(map[subjectId])) map[subjectId] = [];
+
+  const normQ = normalizeName(questionObj.q);
+  const existsIdx = map[subjectId].findIndex(item => normalizeName(item.q) === normQ);
+  const entry = {
+    id: "err_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+    subjectId,
+    subjectTitle,
+    type: questionObj.type || "mcq",
+    q: questionObj.q,
+    options: [...(questionObj.options || [])],
+    answer: Number(questionObj.answer) || 0,
+    note: questionObj.note || "",
+    wrongCount: existsIdx !== -1 ? (Number(map[subjectId][existsIdx].wrongCount || 1) + 1) : 1,
+    updatedAt: new Date().toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" })
+  };
+
+  if (existsIdx !== -1) {
+    map[subjectId][existsIdx] = entry;
+  } else {
+    map[subjectId].unshift(entry);
+  }
+  saveUserMistakesMap(map);
+}
+
+function removeMistakeQuestion(subjectId, qText) {
+  const map = getUserMistakesMap();
+  if (!Array.isArray(map[subjectId])) return;
+  const normQ = normalizeName(qText);
+  map[subjectId] = map[subjectId].filter(item => normalizeName(item.q) !== normQ);
+  if (map[subjectId].length === 0) delete map[subjectId];
+  saveUserMistakesMap(map);
+}
+
+function clearMistakesForSubject(subjectId) {
+  if (!confirm("هل تريد مسح أخطاء هذه المادة بالكامل؟")) return;
+  const map = getUserMistakesMap();
+  delete map[subjectId];
+  saveUserMistakesMap(map);
+  render();
+}
+
+function startMistakesPractice(subjectId) {
+  const map = getUserMistakesMap();
+  const list = Array.isArray(map[subjectId]) ? map[subjectId] : [];
+  if (!list.length) return;
+
+  const subj = getSubjectById(subjectId, false);
+  state.view = "exam";
+  state.subjectId = subjectId;
+  state.examId = "__mistakes_review__";
+  state.isMistakesMode = true;
+  state.mistakesSubjectTitle = subj ? subj.title : (list[0].subjectTitle || "مراجعة الأخطاء");
+  state.sessionQuestions = buildSessionQuestions(
+    list,
+    state.shuffleQuestions,
+    state.shuffleOptions
+  );
+  state.currentIndex = 0;
+  state.answers = {};
+  render();
+}
+
 async function persistCatalog(nextCatalog) {
   const merged = mergeSeededQuestionsIntoCatalog(nextCatalog);
   if (isAdmin()) {
@@ -1230,6 +1641,7 @@ async function initCloudCatalog() {
     setSyncBadge("وضع محلي");
   }
 
+  ensureAdminPresenceListener();
   if (state.view !== "greeting") render();
 
   onSnapshot(catalogDocRef, (docSnap) => {
@@ -1239,6 +1651,7 @@ async function initCloudCatalog() {
       catalogData = remote;
       writeCatalogCache(catalogData);
       setSyncBadge("محدّث ✓");
+      ensureAdminPresenceListener();
       if (
         state.view !== "exam" &&
         state.view !== "import" &&
@@ -1465,6 +1878,9 @@ let state = {
   greetingDone: false,
   subjectId: null,
   examId: null,
+  isMistakesMode: false,
+  mistakesSubjectTitle: "",
+  mistakesSelectedSubject: "all",
   recapOpen: false,
   activeVideoId: "",
   sessionQuestions: [],
@@ -1529,6 +1945,13 @@ function clearGreetingTimer() {
     clearInterval(greetingTimerId);
     greetingTimerId = null;
   }
+}
+
+function skipGreeting() {
+  clearGreetingTimer();
+  state.greetingDone = true;
+  state.view = state.nextViewAfterGreeting || "home";
+  render();
 }
 
 function startGreetingTypewriter(userName, targetView) {
@@ -1657,6 +2080,8 @@ async function submitUserName() {
     }
 
     await recordVisitorEntry(effectiveName);
+    await sendOnlineHeartbeat();
+    ensureAdminPresenceListener();
 
     state.isSubmittingName = false;
     startGreetingTypewriter(effectiveName, "home");
@@ -1725,6 +2150,7 @@ async function bindCurrentDeviceAsAdmin() {
   const next = JSON.parse(JSON.stringify(catalogData));
   next.adminDeviceId = myDev;
   await persistCatalog(next);
+  ensureAdminPresenceListener();
   state.manageMsg = "تم ربط صلاحية الإدارة بجهازك الحالي بنجاح.";
   render();
 }
@@ -1794,6 +2220,7 @@ function showHome() {
   if (state.view === "exam" && Object.keys(state.answers).length > 0) {
     if (!confirm("هل أنت متأكد من الخروج من الامتحان؟ ستفقد إجاباتك الحالية.")) return;
   }
+  state.isMistakesMode = false;
   state.view = "home";
   render();
 }
@@ -1808,12 +2235,23 @@ function openSubject(subjectId) {
   render();
 }
 
+function openMistakesView(subjectFilter = "all") {
+  state.mistakesSelectedSubject = subjectFilter || "all";
+  state.view = "mistakes";
+  render();
+}
+
 function startExam(subjectId, examId) {
+  if (examId === "__mistakes_review__") {
+    startMistakesPractice(subjectId);
+    return;
+  }
   const exam = getExamById(subjectId, examId, false);
   if (!exam || !exam.questions.length) return;
   state.view = "exam";
   state.subjectId = subjectId;
   state.examId = exam.id;
+  state.isMistakesMode = false;
   state.sessionQuestions = buildSessionQuestions(
     exam.questions,
     state.shuffleQuestions,
@@ -1918,7 +2356,11 @@ function prevQuestion() {
 
 function finishExam() {
   const subj = getSubjectById(state.subjectId, false);
-  const exam = getExamById(state.subjectId, state.examId, false);
+  const isMistakesReview = state.isMistakesMode || state.examId === "__mistakes_review__";
+  const exam = isMistakesReview
+    ? { id: "__mistakes_review__", title: "مراجعة أخطائي السابقة", questions: state.sessionQuestions }
+    : getExamById(state.subjectId, state.examId, false);
+
   const qs = state.sessionQuestions.length ? state.sessionQuestions : (exam ? exam.questions : []);
   if (!subj || !exam || !qs.length) return;
 
@@ -1928,7 +2370,14 @@ function finishExam() {
   const details = qs.map((item, idx) => {
     const userAns = state.answers[idx];
     const isCorrect = userAns === item.answer;
-    if (isCorrect) score++;
+    if (isCorrect) {
+      score++;
+      if (isMistakesReview) {
+        removeMistakeQuestion(subj.id, item.q);
+      }
+    } else {
+      recordMistakeQuestion(subj.id, subj.title, item);
+    }
     return {
       q: item.q,
       options: item.options,
@@ -1955,7 +2404,7 @@ function finishExam() {
   };
 
   saveResultRecord(record);
-  state.lastResult = { ...record, details };
+  state.lastResult = { ...record, details, isMistakesReview };
   state.view = "result";
   render();
 }
@@ -2336,6 +2785,94 @@ function handleImportData(input) {
   reader.readAsText(file);
 }
 
+/* ====== تقسيم تلقائي بحد أقصى 50 سؤال في كل امتحان ====== */
+function getExamsForSubjectFromCatalog(nextCatalog, subjectId) {
+  const baseSubj = BASE_SUBJECTS.find(s => s.id === subjectId);
+  const extraSubj = (nextCatalog.extraSubjects || []).find(s => s.id === subjectId);
+  const ov = (nextCatalog.subjectOverrides && nextCatalog.subjectOverrides[subjectId]) || {};
+  const extraEx = (nextCatalog.extraExams && nextCatalog.extraExams[subjectId]) || [];
+
+  let baseList = [];
+  if (baseSubj) {
+    baseList = baseSubj.exams.map(be => ({
+      ...be,
+      title: (ov.pastPapersTitle && be.id.endsWith("__past_papers")) ? ov.pastPapersTitle : be.title
+    }));
+  } else if (extraSubj) {
+    baseList = (Array.isArray(extraSubj.exams) && extraSubj.exams.length)
+      ? extraSubj.exams
+      : [{ id: `${subjectId}__past_papers`, title: PAST_PAPERS_EXAM_TITLE, questions: [] }];
+  }
+  return [...baseList, ...extraEx];
+}
+
+function getFilledQuestionsCountInExam(nextCatalog, subjectId, examId) {
+  const qKey = `${subjectId}::${examId}`;
+  const arr = Array.isArray(nextCatalog.customQuestions?.[qKey]) ? nextCatalog.customQuestions[qKey] : [];
+  let count = 0;
+  for (let i = 0; i < arr.length; i++) {
+    if (arr[i] && String(arr[i].q || "").trim()) count++;
+  }
+  return count;
+}
+
+function placeQuestionWithAuto50Cap(nextCatalog, subjectId, startExamId, questionObj, createdExamsTracker) {
+  if (!nextCatalog.customQuestions) nextCatalog.customQuestions = {};
+  if (!nextCatalog.extraExams || typeof nextCatalog.extraExams !== "object") nextCatalog.extraExams = {};
+  if (!Array.isArray(nextCatalog.extraExams[subjectId])) nextCatalog.extraExams[subjectId] = [];
+
+  const allExams = getExamsForSubjectFromCatalog(nextCatalog, subjectId);
+  const initialExam = allExams.find(e => e.id === startExamId) || allExams[0];
+  if (!initialExam) return null;
+
+  const baseTitle = initialExam.title.replace(/\s+\d+$/, "").trim();
+  let partNum = 1;
+
+  while (true) {
+    const targetTitle = partNum === 1 ? initialExam.title : `${baseTitle} ${partNum}`;
+    const currentExams = getExamsForSubjectFromCatalog(nextCatalog, subjectId);
+    let targetExam = partNum === 1
+      ? initialExam
+      : currentExams.find(e => e.title.trim() === targetTitle);
+
+    if (!targetExam) {
+      const newExamId = `exam_${Date.now()}_${partNum}_${Math.random().toString(36).slice(2, 5)}`;
+      targetExam = {
+        id: newExamId,
+        title: targetTitle,
+        questions: []
+      };
+      nextCatalog.extraExams[subjectId].push(targetExam);
+      if (createdExamsTracker && !createdExamsTracker.includes(targetTitle)) {
+        createdExamsTracker.push(targetTitle);
+      }
+    }
+
+    const filledCount = getFilledQuestionsCountInExam(nextCatalog, subjectId, targetExam.id);
+    if (filledCount < MAX_QUESTIONS_PER_EXAM) {
+      const qKey = `${subjectId}::${targetExam.id}`;
+      if (!Array.isArray(nextCatalog.customQuestions[qKey])) nextCatalog.customQuestions[qKey] = [];
+      let slotIdx = -1;
+      for (let i = 0; i < MAX_QUESTIONS_PER_EXAM; i++) {
+        if (!nextCatalog.customQuestions[qKey][i] || !String(nextCatalog.customQuestions[qKey][i].q || "").trim()) {
+          slotIdx = i;
+          break;
+        }
+      }
+      if (slotIdx !== -1) {
+        nextCatalog.customQuestions[qKey][slotIdx] = questionObj;
+        return {
+          examId: targetExam.id,
+          examTitle: targetExam.title,
+          slotNum: slotIdx + 1
+        };
+      }
+    }
+
+    partNum++;
+  }
+}
+
 async function importQuickExamCode() {
   if (!isAdmin()) return;
   const rawEl = document.getElementById("quickExamCodeArea");
@@ -2379,7 +2916,7 @@ async function importQuickExamCode() {
   }
 
   const next = JSON.parse(JSON.stringify(catalogData));
-  const qKey = `${subj.id}::${examId}`;
+  const createdExams = [];
   let added = 0;
 
   for (const item of list) {
@@ -2392,13 +2929,19 @@ async function importQuickExamCode() {
     const ans = Number(item.answer);
     const safeAns = !Number.isNaN(ans) && ans >= 0 && ans < opts.length ? ans : 0;
 
-    placeQuestionIntoNextSlot(next, qKey, {
-      type: isTf ? "tf" : "mcq",
-      q: String(item.q).trim(),
-      options: opts,
-      answer: safeAns,
-      note: String(item.note || "").trim()
-    });
+    placeQuestionWithAuto50Cap(
+      next,
+      subj.id,
+      examId,
+      {
+        type: isTf ? "tf" : "mcq",
+        q: String(item.q).trim(),
+        options: opts,
+        answer: safeAns,
+        note: String(item.note || "").trim()
+      },
+      createdExams
+    );
     added++;
   }
 
@@ -2411,7 +2954,10 @@ async function importQuickExamCode() {
   state.quickCodeText = "";
   await persistCatalog(next);
   const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
-  state.statusMsg = `تم استيراد ${added} سؤال من الشفرة وتوزيعهم في الخانات بنجاح (${syncText})!`;
+  const extraMsg = createdExams.length
+    ? ` وتم إنشاء أجزاء تلقائية (${createdExams.join(" ، ")}) بحد أقصى 50 سؤال لكل امتحان`
+    : "";
+  state.statusMsg = `تم استيراد ${added} سؤال بنجاح (${syncText})${extraMsg}!`;
   render();
 }
 
@@ -2811,27 +3357,6 @@ function resolveTargetSubjectAndExam() {
   return { subj, examId: matchedExam ? matchedExam.id : "" };
 }
 
-function findNextFreeSlotIndex(arr) {
-  for (let i = 0; i < arr.length; i++) {
-    if (!arr[i] || !String(arr[i].q || "").trim()) return i;
-  }
-  return arr.length;
-}
-
-function placeQuestionIntoNextSlot(nextCatalog, qKey, questionObj) {
-  if (!nextCatalog.customQuestions) nextCatalog.customQuestions = {};
-  if (!Array.isArray(nextCatalog.customQuestions[qKey])) nextCatalog.customQuestions[qKey] = [];
-  const slotIdx = findNextFreeSlotIndex(nextCatalog.customQuestions[qKey]);
-  nextCatalog.customQuestions[qKey][slotIdx] = questionObj;
-
-  if (!nextCatalog.slotCapacity) nextCatalog.slotCapacity = {};
-  const currentCap = Math.max(MIN_QUESTION_SLOTS, Number(nextCatalog.slotCapacity[qKey] || 0));
-  if (slotIdx >= currentCap) {
-    nextCatalog.slotCapacity[qKey] = slotIdx + 1;
-  }
-  return slotIdx + 1;
-}
-
 async function saveDraftToSubject(draftIdx) {
   if (!isAdmin()) return;
   const draft = state.drafts[draftIdx];
@@ -2845,19 +3370,27 @@ async function saveDraftToSubject(draftIdx) {
   }
 
   const next = JSON.parse(JSON.stringify(catalogData));
-  const qKey = `${subj.id}::${examId}`;
-  const slotNum = placeQuestionIntoNextSlot(next, qKey, {
-    type: draft.type,
-    q: draft.q.trim(),
-    options: draft.options.map(o => o.trim()).filter(Boolean),
-    answer: Number(draft.answer) || 0,
-    note: (draft.note || "").trim()
-  });
+  const createdExams = [];
+  const placed = placeQuestionWithAuto50Cap(
+    next,
+    subj.id,
+    examId,
+    {
+      type: draft.type,
+      q: draft.q.trim(),
+      options: draft.options.map(o => o.trim()).filter(Boolean),
+      answer: Number(draft.answer) || 0,
+      note: (draft.note || "").trim()
+    },
+    createdExams
+  );
 
   deleteSingleDraft(draftIdx);
   await persistCatalog(next);
   const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
-  state.statusMsg = `تم وضع السؤال في الخانة رقم ${slotNum} وحفظه (${syncText}).`;
+  state.statusMsg = placed
+    ? `تم وضع السؤال في «${placed.examTitle}» (خانة ${placed.slotNum}) وحفظه (${syncText}).`
+    : `تم حفظ السؤال (${syncText}).`;
   render();
 }
 
@@ -2873,7 +3406,7 @@ async function saveAllDraftsToSubject() {
   }
 
   const next = JSON.parse(JSON.stringify(catalogData));
-  const qKey = `${subj.id}::${examId}`;
+  const createdExams = [];
 
   let savedCount = 0;
   for (const draft of state.drafts) {
@@ -2881,13 +3414,19 @@ async function saveAllDraftsToSubject() {
     const cleanOpts = draft.options.map(o => o.trim()).filter(Boolean);
     if (cleanOpts.length < 2) continue;
     const safeAns = Number(draft.answer) < cleanOpts.length ? Number(draft.answer) : 0;
-    placeQuestionIntoNextSlot(next, qKey, {
-      type: draft.type,
-      q: draft.q.trim(),
-      options: cleanOpts,
-      answer: safeAns,
-      note: (draft.note || "").trim()
-    });
+    placeQuestionWithAuto50Cap(
+      next,
+      subj.id,
+      examId,
+      {
+        type: draft.type,
+        q: draft.q.trim(),
+        options: cleanOpts,
+        answer: safeAns,
+        note: (draft.note || "").trim()
+      },
+      createdExams
+    );
     savedCount++;
   }
 
@@ -2895,7 +3434,10 @@ async function saveAllDraftsToSubject() {
   state.selectedDraftIndices = [];
   await persistCatalog(next);
   const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
-  state.statusMsg = `تم توزيع ${savedCount} سؤال في الخانات وحفظهم (${syncText}).`;
+  const extraMsg = createdExams.length
+    ? ` وتم إنشاء أجزاء تلقائية (${createdExams.join(" ، ")}) بحد أقصى 50 سؤال لكل امتحان`
+    : "";
+  state.statusMsg = `تم توزيع ${savedCount} سؤال وحفظهم (${syncText})${extraMsg}.`;
   render();
 }
 
@@ -2964,8 +3506,8 @@ async function addManualQuestionFromForm() {
   }
 
   const next = JSON.parse(JSON.stringify(catalogData));
-  const qKey = `${subj.id}::${examId}`;
-  const slotNum = placeQuestionIntoNextSlot(next, qKey, questionObj);
+  const createdExams = [];
+  const placed = placeQuestionWithAuto50Cap(next, subj.id, examId, questionObj, createdExams);
 
   state.qText = "";
   state.opt0 = "";
@@ -2976,7 +3518,9 @@ async function addManualQuestionFromForm() {
 
   await persistCatalog(next);
   const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
-  state.statusMsg = `تمت إضافة السؤال في الخانة رقم ${slotNum} وحفظه (${syncText}).`;
+  state.statusMsg = placed
+    ? `تمت إضافة السؤال في «${placed.examTitle}» (خانة ${placed.slotNum}) وحفظه (${syncText}).`
+    : `تمت إضافة السؤال (${syncText}).`;
   render();
 }
 
@@ -3009,7 +3553,17 @@ function renderNameScreen() {
 function renderGreetingScreen() {
   return `
     <div class="greeting-toast-card">
-      <div class="greeting-badge">🎉 رسالة ترحيب — أهلاً بك يا ${escapeHTML(state.greetingName)}</div>
+      <div class="greeting-top-row">
+        <div class="greeting-badge">🎉 رسالة ترحيب — أهلاً بك يا ${escapeHTML(state.greetingName)}</div>
+        <button
+          type="button"
+          class="btn-secondary"
+          style="width:auto; padding:6px 14px; font-size:12.5px;"
+          onclick="skipGreeting()"
+        >
+          تخطي (Skip) ⏭
+        </button>
+      </div>
       <div id="greetingBodyText" class="greeting-body">${escapeHTML(state.greetingTypedBody)}${!state.greetingTypedAuthor ? '<span class="type-cursor"></span>' : ""}</div>
       <div id="greetingAuthorText" class="greeting-author">${escapeHTML(state.greetingTypedAuthor)}${state.greetingTypedAuthor && !state.greetingDone ? '<span class="type-cursor"></span>' : ""}</div>
       <button
@@ -3033,8 +3587,12 @@ function renderHome() {
   const questionsCount = getAllQuestionsCount(subjects);
   const suggestionsCount = adminActive ? (catalogData.suggestions || []).length : 0;
   const visitorsCount = adminActive ? (catalogData.visitorLogs || []).length : 0;
+  const mistakesMap = getUserMistakesMap();
+  const totalMistakes = getTotalMistakesCount();
 
   return `
+    <div id="onlineDrawerContainer">${renderOnlineDrawerContent()}</div>
+
     <section class="welcome">
       <h2>أهلاً بك يا ${escapeHTML(userName)}، جرب حظك قبل الامتحان 🙂</h2>
       <p>
@@ -3055,24 +3613,28 @@ function renderHome() {
     <h2 class="section-title">📚 المواد الدراسية (${subjectsCount})</h2>
 
     <section class="vertical-list">
-      ${subjects.map(s => `
-        <div class="card subject-row-card">
-          <div class="subject-row-info">
-            <div class="emoji">${escapeHTML(s.emoji)}</div>
-            <div>
-              <h3>${escapeHTML(s.title)}</h3>
-              <p>${escapeHTML(s.desc)}</p>
-              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
-                <span class="badge">${s.exams.length} امتحان</span>
-                ${s.videos && s.videos.length ? `<span class="badge">🎬 ${s.videos.length} فيديو شرح</span>` : ""}
+      ${subjects.map(s => {
+        const subjMistakesCount = Array.isArray(mistakesMap[s.id]) ? mistakesMap[s.id].length : 0;
+        return `
+          <div class="card subject-row-card">
+            <div class="subject-row-info">
+              <div class="emoji">${escapeHTML(s.emoji)}</div>
+              <div>
+                <h3>${escapeHTML(s.title)}</h3>
+                <p>${escapeHTML(s.desc)}</p>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
+                  <span class="badge">${s.exams.length} امتحان</span>
+                  ${s.videos && s.videos.length ? `<span class="badge">🎬 ${s.videos.length} فيديو شرح</span>` : ""}
+                  ${subjMistakesCount > 0 ? `<span class="badge badge-danger">⚠️ ${subjMistakesCount} خطأ للمراجعة</span>` : ""}
+                </div>
               </div>
             </div>
+            <div class="subject-row-action">
+              <button onclick="openSubject('${escapeHTML(s.id)}')">دخول المادة</button>
+            </div>
           </div>
-          <div class="subject-row-action">
-            <button onclick="openSubject('${escapeHTML(s.id)}')">دخول المادة</button>
-          </div>
-        </div>
-      `).join("")}
+        `;
+      }).join("")}
     </section>
 
     <h2 class="section-title">📊 إحصائيات المنصة</h2>
@@ -3101,17 +3663,24 @@ function renderHome() {
         <div class="card">
           <div class="emoji">🛠️</div>
           <h3>إدارة المنصة والخانات والفيديوهات</h3>
-          <p>إضافة فيديوهات الشرح لكل مادة، متابعة الداخلين والاقتراحات، والتحكم في الـ 100 خانة.</p>
+          <p>إضافة فيديوهات الشرح لكل مادة، متابعة الداخلين والاقتراحات، والتحكم في خانات الأسئلة.</p>
           <button onclick="openManage()">فتح الإدارة</button>
         </div>
 
         <div class="card">
           <div class="emoji">📄</div>
-          <h3>إضافة أسئلة بالشفرة / الخط الأفقي / PDF</h3>
-          <p>الصق شفرة الامتحان الجاهزة أو افصل الأسئلة بخط أفقي لتوزيعها تلقائيًا.</p>
+          <h3>إضافة أسئلة (تقسيم تلقائي كل 50 سؤال)</h3>
+          <p>الصق شفرة الامتحان أو افصل الأسئلة بخط أفقي لتتوزع تلقائيًا (50 سؤال كحد أقصى لكل امتحان).</p>
           <button onclick="openImport()">إضافة أسئلة</button>
         </div>
       ` : ""}
+
+      <div class="card">
+        <div class="emoji">⚠️</div>
+        <h3>أخطائي السابقة (${totalMistakes})</h3>
+        <p>تجميع تلقائي لكل الأسئلة اللي غلطت فيها مقسّمة لكل مادة لوحدها عشان تراجعها وتحلها تاني.</p>
+        <button onclick="openMistakesView('all')">مراجعة أخطائي</button>
+      </div>
 
       <div class="card">
         <div class="emoji">📋</div>
@@ -3149,6 +3718,103 @@ function renderHome() {
   `;
 }
 
+function renderMistakesPage() {
+  const subjects = getSubjectsData(false);
+  const mistakesMap = getUserMistakesMap();
+  const subjectsWithMistakes = subjects.filter(
+    s => Array.isArray(mistakesMap[s.id]) && mistakesMap[s.id].length > 0
+  );
+
+  const filterId = state.mistakesSelectedSubject || "all";
+  const displayedSubjects = filterId === "all"
+    ? subjectsWithMistakes
+    : subjectsWithMistakes.filter(s => s.id === filterId);
+
+  const totalCount = getTotalMistakesCount();
+
+  return `
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <h2>⚠️ أخطائي السابقة (${totalCount})</h2>
+          <p style="font-size:13px; color:var(--muted); margin-top:4px;">
+            هنا بتتجمع كل الأسئلة اللي أخطأت فيها في كل مادة لوحدها — لما تحل السؤال صح بيتمسح من قائمة الأخطاء تلقائيًا.
+          </p>
+        </div>
+        <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع للرئيسية</button>
+      </div>
+
+      ${subjectsWithMistakes.length > 0 ? `
+        <div class="filters">
+          <select style="width:100%;" onchange="state.mistakesSelectedSubject = this.value; render();">
+            <option value="all" ${filterId === "all" ? "selected" : ""}>كل المواد التي بها أخطاء (${subjectsWithMistakes.length})</option>
+            ${subjectsWithMistakes.map(s => `
+              <option value="${escapeHTML(s.id)}" ${filterId === s.id ? "selected" : ""}>
+                ${escapeHTML(s.emoji)} ${escapeHTML(s.title)} (${mistakesMap[s.id].length} خطأ)
+              </option>
+            `).join("")}
+          </select>
+        </div>
+      ` : ""}
+
+      ${displayedSubjects.length === 0 ? `
+        <div class="empty-msg">
+          عاش! مفيش أي أخطاء مسجلة عليك حالياً 🎉<br>
+          لما تحل أي امتحان وتغلط في سؤال هينزل هنا تلقائي عشان تراجعه.
+        </div>
+      ` : displayedSubjects.map(subj => {
+        const errList = mistakesMap[subj.id] || [];
+        return `
+          <div class="draft-card" style="border-color:#fca5a5; margin-bottom:18px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid var(--border);">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span style="font-size:24px;">${escapeHTML(subj.emoji)}</span>
+                <div>
+                  <h3 style="color:var(--heading);">${escapeHTML(subj.title)}</h3>
+                  <span class="badge badge-danger">${errList.length} سؤال أخطأت فيه</span>
+                </div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn-success" style="width:auto; padding:8px 14px; font-size:13px;" onclick="startMistakesPractice('${escapeHTML(subj.id)}')">
+                  ▶️ اختبر نفسك في أخطاء المادة (${errList.length})
+                </button>
+                <button type="button" class="btn-danger-outline" style="width:auto; padding:8px 12px; font-size:12px;" onclick="clearMistakesForSubject('${escapeHTML(subj.id)}')">
+                  مسح أخطاء المادة
+                </button>
+              </div>
+            </div>
+
+            ${errList.map((item, idx) => `
+              <div class="bank-item" style="margin-bottom:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <span class="badge badge-danger">سؤال ${idx + 1} • تكرر الخطأ ${item.wrongCount || 1} مرة</span>
+                  <button
+                    type="button"
+                    class="btn-secondary"
+                    style="width:auto; padding:4px 10px; font-size:11.5px;"
+                    onclick="removeMistakeQuestion('${escapeHTML(subj.id)}', '${escapeHTML(item.q)}'); render();"
+                  >
+                    إزالة من الأخطاء ✓
+                  </button>
+                </div>
+                <div class="bank-q">${escapeHTML(item.q)}</div>
+                <ul class="bank-opts">
+                  ${(item.options || []).map((opt, oIdx) => `
+                    <li style="${oIdx === item.answer ? "color:#16a34a; font-weight:700;" : ""}">
+                      ${oIdx === item.answer ? "✅" : "•"} ${escapeHTML(opt)}
+                    </li>
+                  `).join("")}
+                </ul>
+                ${item.note ? `<div class="answer-box">💡 ${escapeHTML(item.note)}</div>` : ""}
+              </div>
+            `).join("")}
+          </div>
+        `;
+      }).join("")}
+    </div>
+  `;
+}
+
 function renderSubjectPage() {
   const subj = getSubjectById(state.subjectId, false);
   if (!subj) return renderHome();
@@ -3156,6 +3822,8 @@ function renderSubjectPage() {
   const videos = Array.isArray(subj.videos) ? subj.videos : [];
   const selectedVideo = videos.find(v => v.id === state.activeVideoId) || videos[0] || null;
   const embedInfo = selectedVideo ? convertVideoUrlToEmbed(selectedVideo.url) : null;
+  const mistakesMap = getUserMistakesMap();
+  const subjMistakes = Array.isArray(mistakesMap[subj.id]) ? mistakesMap[subj.id] : [];
 
   return `
     <div class="panel">
@@ -3169,6 +3837,25 @@ function renderSubjectPage() {
         </div>
         <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع للمواد</button>
       </div>
+
+      ${subjMistakes.length > 0 ? `
+        <div class="exam-list-item" style="border-color:#fca5a5; background:#fef2f2;">
+          <div>
+            <div style="font-weight:800; font-size:15px; color:#991b1b;">⚠️ لديك ${subjMistakes.length} سؤال أخطأت فيه في هذه المادة</div>
+            <div style="font-size:12.5px; color:#b91c1c; margin-top:3px;">
+              راجعهم وحلهم تاني عشان تثبت الإجابة الصح في دماغك.
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-success" style="width:auto; padding:8px 14px; font-size:13px;" onclick="startMistakesPractice('${escapeHTML(subj.id)}')">
+              حل أخطائي الآن
+            </button>
+            <button type="button" class="btn-secondary" style="width:auto; padding:8px 12px; font-size:13px;" onclick="openMistakesView('${escapeHTML(subj.id)}')">
+              عرض الأخطاء
+            </button>
+          </div>
+        </div>
+      ` : ""}
 
       <div class="recap-box">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
@@ -3256,7 +3943,7 @@ function renderSubjectPage() {
               <div>
                 <div style="font-weight:700; font-size:16px; color:var(--text-strong);">${i + 1}. ${escapeHTML(ex.title)}</div>
                 <div style="font-size:13px; color:var(--muted); margin-top:4px;">
-                  عدد الأسئلة: ${ex.questions.length} • بدون وقت محدد
+                  عدد الأسئلة: ${ex.questions.length} / ${MAX_QUESTIONS_PER_EXAM} • بدون وقت محدد
                 </div>
               </div>
               <div style="min-width:150px;">
@@ -3458,9 +4145,9 @@ function renderManage() {
 
       <hr style="margin:24px 0; border:none; border-top:1px solid var(--border);">
 
-      <h3 style="margin-bottom:10px; color:var(--sub-heading);">📦 خانات الأسئلة (100 خانة قابلة للزيادة — تظهر لك أنت فقط)</h3>
+      <h3 style="margin-bottom:10px; color:var(--sub-heading);">📦 خانات الأسئلة (50 خانة لكل امتحان — تظهر لك أنت فقط)</h3>
       <p style="font-size:13px; color:var(--muted); margin-bottom:12px; line-height:1.7;">
-        الخانة الفاضية لا تظهر للطلاب إطلاقًا؛ تظهر لهم فقط الخانات التي بها سؤال مكتوب. يمكنك زيادة سعة الخانات في أي وقت.
+        الخانة الفاضية لا تظهر للطلاب إطلاقًا؛ تظهر لهم فقط الخانات التي بها سؤال مكتوب.
       </p>
 
       <div class="form-grid">
@@ -3489,9 +4176,6 @@ function renderManage() {
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn-secondary" style="width:auto; padding:7px 12px; font-size:12px;" onclick="state.showAllEmptySlots = !state.showAllEmptySlots; render();">
               ${state.showAllEmptySlots ? "إظهار أول 15 خانة + المعبأة" : `عرض كل الخانات (${allSlots.length})`}
-            </button>
-            <button type="button" class="btn-success" style="width:auto; padding:7px 12px; font-size:12px;" onclick="addMoreSlotsCapacity('${escapeHTML(filterSubj.id)}', '${escapeHTML(activeExam.id)}', 20)">
-              + زيادة 20 خانة إضافية
             </button>
           </div>
         </div>
@@ -3664,7 +4348,7 @@ function renderImport() {
   return `
     <div class="panel">
       <div class="panel-header">
-        <h2>📄 إضافة أسئلة (شفرة سريعة / خط أفقي / PDF / صورة)</h2>
+        <h2>📄 إضافة أسئلة (تقسيم تلقائي كل 50 سؤال)</h2>
         <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع</button>
       </div>
 
@@ -3681,11 +4365,11 @@ function renderImport() {
         </div>
 
         <div class="field">
-          <label>الامتحان داخل المادة:</label>
+          <label>الامتحان الأساسي (يُنشأ جزء 2، 3 تلقائيًا بعد كل 50 سؤال):</label>
           <select id="importTargetExamSelect" style="width:100%;" onchange="state.importTargetExam = this.value;">
             ${examsInSubj.map(ex => {
               const filledCount = ex.questions.filter(q => !q.__isEmptySlot).length;
-              return `<option value="${escapeHTML(ex.id)}" ${state.importTargetExam === ex.id ? "selected" : ""}>${escapeHTML(ex.title)} (${filledCount} سؤال)</option>`;
+              return `<option value="${escapeHTML(ex.id)}" ${state.importTargetExam === ex.id ? "selected" : ""}>${escapeHTML(ex.title)} (${filledCount} / ${MAX_QUESTIONS_PER_EXAM} سؤال)</option>`;
             }).join("")}
           </select>
         </div>
@@ -3694,7 +4378,7 @@ function renderImport() {
       <div class="draft-card" style="border-color:#93c5fd; background:var(--primary-soft);">
         <div style="font-weight:800; color:var(--primary-text); margin-bottom:6px;">⚡ استيراد شفرة امتحان جاهزة بضغطة واحدة</div>
         <div style="font-size:12.5px; color:var(--muted); margin-bottom:10px; line-height:1.6;">
-          ابعت أي امتحان للمساعد واطلب منه «شفرة الامتحان»، والصقها هنا لتنزل كل الأسئلة والإجابات في الخانات فوراً.
+          الصق الشفرة هنا؛ لو عدد الأسئلة أكثر من 50، المنصة هتقسمهم تلقائي على أجزاء (جزء 2، جزء 3...) بنفس الاسم.
         </div>
         <div class="field" style="margin-bottom:10px;">
           <textarea
@@ -3704,7 +4388,7 @@ function renderImport() {
             oninput="state.quickCodeText = this.value;"
           >${escapeHTML(state.quickCodeText)}</textarea>
         </div>
-        <button type="button" class="btn-success" onclick="importQuickExamCode()">استيراد الشفرة للخانات الآن</button>
+        <button type="button" class="btn-success" onclick="importQuickExamCode()">استيراد الشفرة وتوزيعها الآن</button>
       </div>
 
       <hr style="margin:20px 0; border:none; border-top:1px solid var(--border);">
@@ -3758,7 +4442,7 @@ function renderImport() {
               </button>
             ` : ""}
             <button class="btn-success" style="width:auto; padding:9px 16px;" onclick="saveAllDraftsToSubject()">
-              حفظ كل الأسئلة في الخانات دفعة واحدة
+              حفظ كل الأسئلة (50 لكل امتحان) دفعة واحدة
             </button>
           </div>
         </div>
@@ -3855,7 +4539,11 @@ function renderImport() {
 
 function renderExam() {
   const subj = getSubjectById(state.subjectId, false);
-  const exam = getExamById(state.subjectId, state.examId, false);
+  const isMistakesReview = state.isMistakesMode || state.examId === "__mistakes_review__";
+  const exam = isMistakesReview
+    ? { id: "__mistakes_review__", title: "⚠️ مراجعة أخطائي السابقة", questions: state.sessionQuestions }
+    : getExamById(state.subjectId, state.examId, false);
+
   const qs = state.sessionQuestions.length ? state.sessionQuestions : (exam ? exam.questions : []);
   if (!subj || !exam || !qs.length) return renderHome();
 
@@ -3870,7 +4558,7 @@ function renderExam() {
     <div class="panel">
       <div class="panel-header">
         <div>
-          <span class="badge">${escapeHTML(subj.title)}</span>
+          <span class="badge ${isMistakesReview ? "badge-danger" : ""}">${escapeHTML(subj.title)}</span>
           <h2 style="margin-top:8px; color:var(--sub-heading);">${escapeHTML(exam.title)}</h2>
         </div>
         <div style="text-align:left; font-size:13px; color:var(--muted);">
@@ -3945,6 +4633,8 @@ function renderResult() {
   const res = state.lastResult;
   if (!res) return renderHome();
 
+  const wrongCount = res.details.filter(d => !d.isCorrect).length;
+
   return `
     <div class="panel">
       <div class="result-summary">
@@ -3952,6 +4642,11 @@ function renderResult() {
         <h2 style="margin-top:10px; color:var(--text-strong);">نتيجة الامتحان${res.studentName ? ` — ${escapeHTML(res.studentName)}` : ""}</h2>
         <div class="score-big">${res.score} / ${res.total}</div>
         <div style="font-size:16px; font-weight:700; color:var(--text);">النسبة: ${res.percent}%</div>
+        ${wrongCount > 0 ? `
+          <div style="margin-top:10px; font-size:13px; color:#b91c1c; font-weight:700;">
+            تم حفظ الـ ${wrongCount} سؤال التي أخطأت فيها تلقائيًا في قسم «أخطائي السابقة» لمراجعتها.
+          </div>
+        ` : ""}
       </div>
 
       <h3 style="margin-bottom:14px; color:var(--text-strong);">مراجعة الإجابات:</h3>
@@ -3979,6 +4674,9 @@ function renderResult() {
 
       <div class="nav-actions">
         <button onclick="startExam('${escapeHTML(state.subjectId)}', '${escapeHTML(state.examId)}')">إعادة المحاولة</button>
+        ${wrongCount > 0 ? `
+          <button class="btn-success" onclick="openMistakesView('${escapeHTML(state.subjectId)}')">مراجعة أخطاء المادة</button>
+        ` : ""}
         <button class="btn-secondary" onclick="openSubject('${escapeHTML(state.subjectId)}')">امتحانات المادة</button>
         <button class="btn-secondary" onclick="showHome()">الرئيسية</button>
       </div>
@@ -4175,8 +4873,10 @@ function render() {
   headerActions.style.display = "flex";
   homeBtn.style.display = state.view === "home" ? "none" : "inline-block";
   adminBadge.style.display = adminActive ? "inline-block" : "none";
+  updateOnlineBadgeDOM();
 
   if (state.view === "subject") app.innerHTML = renderSubjectPage();
+  else if (state.view === "mistakes") app.innerHTML = renderMistakesPage();
   else if (state.view === "exam") app.innerHTML = renderExam();
   else if (state.view === "result") app.innerHTML = renderResult();
   else if (state.view === "bank") app.innerHTML = renderBank();
@@ -4188,7 +4888,14 @@ function render() {
 
 Object.assign(window, {
   submitUserName,
+  skipGreeting,
   continueFromGreeting,
+  hideZekrToast,
+  toggleOnlineDrawer,
+  openMistakesView,
+  startMistakesPractice,
+  removeMistakeQuestion,
+  clearMistakesForSubject,
   submitSuggestion,
   deleteSuggestion,
   clearVisitorLogs,
@@ -4245,6 +4952,8 @@ Object.assign(window, {
 initDefaultView();
 render();
 initCloudCatalog();
+initOnlinePresence();
+startZekrReminderLoop();
 </script>
 
 </body>
