@@ -1187,13 +1187,14 @@ const MISTAKES_KEY = "try_luck_user_mistakes_v1";
 const CATALOG_CACHE_KEY = "try_luck_catalog_cache_v3";
 const THEME_KEY = "try_luck_theme_v1";
 const OWNER_DEVICE_LOCAL_KEY = "try_luck_owner_device_v1";
+const EXAM_DRAFT_KEY = "try_luck_active_exam_draft_v1";
 
 let greetingTimerId = null;
 let zekrIntervalId = null;
 let zekrHideTimeoutId = null;
 let zekrCursor = 0;
 let onlineUsersList = [];
-let showOnlineDrawer = false;
+let onlineDrawerOpen = false;
 let presenceUnsubscribe = null;
 
 function normalizeName(name) {
@@ -1263,7 +1264,7 @@ function isAdmin() {
   } catch {}
 
   if (!cloudOwnerDev) {
-    return localOwnerDev === myDev || !localOwnerDev;
+    return localOwnerDev === myDev;
   }
   return cloudOwnerDev === myDev;
 }
@@ -1327,6 +1328,47 @@ function setSyncBadge(text) {
   if (el) el.textContent = text;
 }
 
+/* ====== حفظ مؤقت لإجابات الامتحان الجاري ====== */
+function saveActiveExamDraft() {
+  try {
+    if (state.view !== "exam" || !state.sessionQuestions.length) return;
+    localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify({
+      subjectId: state.subjectId,
+      examId: state.examId,
+      isMistakesMode: state.isMistakesMode,
+      mistakesSubjectTitle: state.mistakesSubjectTitle,
+      sessionQuestions: state.sessionQuestions,
+      currentIndex: state.currentIndex,
+      answers: state.answers,
+      savedAt: Date.now()
+    }));
+  } catch {}
+}
+
+function clearActiveExamDraft() {
+  try {
+    localStorage.removeItem(EXAM_DRAFT_KEY);
+  } catch {}
+}
+
+function restoreActiveExamDraftIfAny() {
+  const saved = readJsonStorage(EXAM_DRAFT_KEY, null);
+  if (!saved || !Array.isArray(saved.sessionQuestions) || !saved.sessionQuestions.length) return false;
+  if (Date.now() - Number(saved.savedAt || 0) > 24 * 60 * 60 * 1000) {
+    clearActiveExamDraft();
+    return false;
+  }
+  state.view = "exam";
+  state.subjectId = saved.subjectId;
+  state.examId = saved.examId;
+  state.isMistakesMode = !!saved.isMistakesMode;
+  state.mistakesSubjectTitle = saved.mistakesSubjectTitle || "";
+  state.sessionQuestions = saved.sessionQuestions;
+  state.currentIndex = Math.min(Number(saved.currentIndex) || 0, saved.sessionQuestions.length - 1);
+  state.answers = saved.answers && typeof saved.answers === "object" ? saved.answers : {};
+  return true;
+}
+
 /* ====== تذكير بالصلاة على النبي والأذكار كل 3 دقايق ====== */
 function showZekrToast() {
   const toast = document.getElementById("zekrToast");
@@ -1381,7 +1423,7 @@ function updateOnlineBadgeDOM() {
   const adminActive = isAdmin();
 
   if (!adminActive) {
-    showOnlineDrawer = false;
+    onlineDrawerOpen = false;
     if (pill) pill.style.display = "none";
     if (drawerEl) drawerEl.innerHTML = "";
     return;
@@ -1399,13 +1441,18 @@ function updateOnlineBadgeDOM() {
 
 function toggleOnlineDrawer() {
   if (!isAdmin()) return;
-  showOnlineDrawer = !showOnlineDrawer;
+  onlineDrawerOpen = !onlineDrawerOpen;
   if (state.view === "home") {
     render();
   } else {
     state.view = "home";
     render();
   }
+}
+
+function closeOnlineDrawer() {
+  onlineDrawerOpen = false;
+  render();
 }
 
 function ensureAdminPresenceListener() {
@@ -1453,7 +1500,7 @@ function initOnlinePresence() {
 }
 
 function renderOnlineDrawerContent() {
-  if (!isAdmin() || !showOnlineDrawer) return "";
+  if (!isAdmin() || !onlineDrawerOpen) return "";
   const users = onlineUsersList.length
     ? onlineUsersList
     : (getUserName() ? [{ name: getUserName(), isOwner: true }] : []);
@@ -1464,7 +1511,7 @@ function renderOnlineDrawerContent() {
         <strong style="color:var(--text-strong); font-size:14px;">
           🟢 المتواجدون على المنصة الآن (${users.length}) — ظاهر لك أنت فقط
         </strong>
-        <button type="button" class="btn-secondary" style="width:auto; padding:4px 10px; font-size:12px;" onclick="showOnlineDrawer = false; render();">
+        <button type="button" class="btn-secondary" style="width:auto; padding:4px 10px; font-size:12px;" onclick="closeOnlineDrawer()">
           إغلاق
         </button>
       </div>
@@ -1505,8 +1552,12 @@ function recordMistakeQuestion(subjectId, subjectTitle, questionObj) {
 
   const normQ = normalizeName(questionObj.q);
   const existsIdx = map[subjectId].findIndex(item => normalizeName(item.q) === normQ);
+  const existingId = existsIdx !== -1 && map[subjectId][existsIdx].id
+    ? map[subjectId][existsIdx].id
+    : ("err_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6));
+
   const entry = {
-    id: "err_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+    id: existingId,
     subjectId,
     subjectTitle,
     type: questionObj.type || "mcq",
@@ -1535,6 +1586,15 @@ function removeMistakeQuestion(subjectId, qText) {
   saveUserMistakesMap(map);
 }
 
+function removeMistakeQuestionById(subjectId, mistakeId) {
+  const map = getUserMistakesMap();
+  if (!Array.isArray(map[subjectId])) return;
+  map[subjectId] = map[subjectId].filter(item => item.id !== mistakeId);
+  if (map[subjectId].length === 0) delete map[subjectId];
+  saveUserMistakesMap(map);
+  render();
+}
+
 function clearMistakesForSubject(subjectId) {
   if (!confirm("هل تريد مسح أخطاء هذه المادة بالكامل؟")) return;
   const map = getUserMistakesMap();
@@ -1549,6 +1609,7 @@ function startMistakesPractice(subjectId) {
   if (!list.length) return;
 
   const subj = getSubjectById(subjectId, false);
+  clearActiveExamDraft();
   state.view = "exam";
   state.subjectId = subjectId;
   state.examId = "__mistakes_review__";
@@ -1561,6 +1622,7 @@ function startMistakesPractice(subjectId) {
   );
   state.currentIndex = 0;
   state.answers = {};
+  saveActiveExamDraft();
   render();
 }
 
@@ -2034,7 +2096,12 @@ function initDefaultView() {
     }
   }
 
-  state.view = savedName ? "home" : "name";
+  if (savedName) {
+    restoreActiveExamDraftIfAny();
+    if (state.view !== "exam") state.view = "home";
+  } else {
+    state.view = "name";
+  }
 }
 
 async function submitUserName() {
@@ -2064,8 +2131,11 @@ async function submitUserName() {
     const effectiveName = isSetupEntry ? OWNER_DISPLAY_NAME : clean;
     setUserName(effectiveName);
 
-    if (isSetupEntry || isExactOwnerName(effectiveName)) {
-      const myDev = getDeviceId();
+    const myDev = getDeviceId();
+    let localOwnerDev = "";
+    try { localOwnerDev = localStorage.getItem(OWNER_DEVICE_LOCAL_KEY) || ""; } catch {}
+
+    if (isSetupEntry || (isExactOwnerName(effectiveName) && (!catalogData.adminDeviceId || localOwnerDev === myDev))) {
       const next = JSON.parse(JSON.stringify(catalogData));
       next.adminDeviceId = myDev;
       try { localStorage.setItem(OWNER_DEVICE_LOCAL_KEY, myDev); } catch {}
@@ -2220,6 +2290,7 @@ function showHome() {
   if (state.view === "exam" && Object.keys(state.answers).length > 0) {
     if (!confirm("هل أنت متأكد من الخروج من الامتحان؟ ستفقد إجاباتك الحالية.")) return;
   }
+  clearActiveExamDraft();
   state.isMistakesMode = false;
   state.view = "home";
   render();
@@ -2248,6 +2319,7 @@ function startExam(subjectId, examId) {
   }
   const exam = getExamById(subjectId, examId, false);
   if (!exam || !exam.questions.length) return;
+  clearActiveExamDraft();
   state.view = "exam";
   state.subjectId = subjectId;
   state.examId = exam.id;
@@ -2259,12 +2331,14 @@ function startExam(subjectId, examId) {
   );
   state.currentIndex = 0;
   state.answers = {};
+  saveActiveExamDraft();
   render();
 }
 
 function goToQuestion(idx) {
   if (idx >= 0 && idx < state.sessionQuestions.length) {
     state.currentIndex = idx;
+    saveActiveExamDraft();
     render();
   }
 }
@@ -2273,6 +2347,7 @@ function jumpToFirstUnanswered() {
   const idx = state.sessionQuestions.findIndex((_, i) => state.answers[i] === undefined);
   if (idx !== -1) {
     state.currentIndex = idx;
+    saveActiveExamDraft();
     render();
   }
 }
@@ -2337,12 +2412,14 @@ function openImport() {
 
 function selectAnswer(qIndex, optIndex) {
   state.answers[qIndex] = optIndex;
+  saveActiveExamDraft();
   render();
 }
 
 function nextQuestion() {
   if (state.currentIndex < state.sessionQuestions.length - 1) {
     state.currentIndex++;
+    saveActiveExamDraft();
     render();
   }
 }
@@ -2350,6 +2427,7 @@ function nextQuestion() {
 function prevQuestion() {
   if (state.currentIndex > 0) {
     state.currentIndex--;
+    saveActiveExamDraft();
     render();
   }
 }
@@ -2403,6 +2481,7 @@ function finishExam() {
     })
   };
 
+  clearActiveExamDraft();
   saveResultRecord(record);
   state.lastResult = { ...record, details, isMistakesReview };
   state.view = "result";
@@ -2738,6 +2817,69 @@ async function createNewExamInSubject() {
   render();
 }
 
+/* ====== حذف امتحان إضافي وتنظيف أسئلته وبياناته ====== */
+async function deleteExamFromSubject(subjectId, examId, examTitle = "") {
+  if (!isAdmin()) return;
+  if (!subjectId || !examId || String(examId).endsWith("__past_papers")) {
+    state.manageMsg = "لا يمكن حذف الامتحان الأساسي الافتراضي («اختبارات سنين سابقة»).";
+    render();
+    return;
+  }
+
+  const confirmLabel = examTitle ? `«${examTitle}»` : "هذا الامتحان";
+  if (!confirm(`هل أنت متأكد من حذف امتحان ${confirmLabel} وجميع أسئلته؟ لا يمكن التراجع عن هذا الإجراء.`)) {
+    return;
+  }
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  if (next.extraExams && Array.isArray(next.extraExams[subjectId])) {
+    next.extraExams[subjectId] = next.extraExams[subjectId].filter(ex => ex.id !== examId);
+    if (next.extraExams[subjectId].length === 0) {
+      delete next.extraExams[subjectId];
+    }
+  }
+
+  const qKey = `${subjectId}::${examId}`;
+  if (next.customQuestions && Object.prototype.hasOwnProperty.call(next.customQuestions, qKey)) {
+    delete next.customQuestions[qKey];
+  }
+  if (next.slotCapacity && Object.prototype.hasOwnProperty.call(next.slotCapacity, qKey)) {
+    delete next.slotCapacity[qKey];
+  }
+  if (next.questionOverrides && typeof next.questionOverrides === "object") {
+    const prefix = `${qKey}::`;
+    Object.keys(next.questionOverrides).forEach(overrideKey => {
+      if (overrideKey.startsWith(prefix)) {
+        delete next.questionOverrides[overrideKey];
+      }
+    });
+  }
+
+  if (
+    state.editingSlot &&
+    state.editingSlot.subjectId === subjectId &&
+    state.editingSlot.examId === examId
+  ) {
+    state.editingSlot = null;
+    state.editFormError = "";
+  }
+
+  await persistCatalog(next);
+
+  const updatedSubj = getSubjectById(subjectId, true);
+  const fallbackExamId = (updatedSubj && updatedSubj.exams[0]) ? updatedSubj.exams[0].id : "";
+  if (state.slotsExamId === examId) {
+    state.slotsExamId = fallbackExamId;
+  }
+  if (state.importTargetSubject === subjectId && state.importTargetExam === examId) {
+    state.importTargetExam = fallbackExamId;
+  }
+
+  const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
+  state.manageMsg = `تم حذف الامتحان ${confirmLabel} (${syncText}) وتنظيف أسئلته.`;
+  render();
+}
+
 function exportPlatformData() {
   if (!isAdmin()) return;
   const payload = {
@@ -2785,7 +2927,7 @@ function handleImportData(input) {
   reader.readAsText(file);
 }
 
-/* ====== تقسيم تلقائي بحد أقصى 50 سؤال في كل امتحان ====== */
+/* ====== تقسيم تلقائي بحد أقصى 50 سؤال في كل امتحان (بدون تعديل منطق الشفرة) ====== */
 function getExamsForSubjectFromCatalog(nextCatalog, subjectId) {
   const baseSubj = BASE_SUBJECTS.find(s => s.id === subjectId);
   const extraSubj = (nextCatalog.extraSubjects || []).find(s => s.id === subjectId);
@@ -3385,8 +3527,8 @@ async function saveDraftToSubject(draftIdx) {
     createdExams
   );
 
-  deleteSingleDraft(draftIdx);
   await persistCatalog(next);
+  deleteSingleDraft(draftIdx);
   const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
   state.statusMsg = placed
     ? `تم وضع السؤال في «${placed.examTitle}» (خانة ${placed.slotNum}) وحفظه (${syncText}).`
@@ -3430,9 +3572,9 @@ async function saveAllDraftsToSubject() {
     savedCount++;
   }
 
+  await persistCatalog(next);
   state.drafts = [];
   state.selectedDraftIndices = [];
-  await persistCatalog(next);
   const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
   const extraMsg = createdExams.length
     ? ` وتم إنشاء أجزاء تلقائية (${createdExams.join(" ، ")}) بحد أقصى 50 سؤال لكل امتحان`
@@ -3663,7 +3805,7 @@ function renderHome() {
         <div class="card">
           <div class="emoji">🛠️</div>
           <h3>إدارة المنصة والخانات والفيديوهات</h3>
-          <p>إضافة فيديوهات الشرح لكل مادة، متابعة الداخلين والاقتراحات، والتحكم في خانات الأسئلة.</p>
+          <p>إضافة وحذف الامتحانات، إضافة فيديوهات الشرح، متابعة الداخلين والاقتراحات، والتحكم في الخانات.</p>
           <button onclick="openManage()">فتح الإدارة</button>
         </div>
 
@@ -3792,7 +3934,7 @@ function renderMistakesPage() {
                     type="button"
                     class="btn-secondary"
                     style="width:auto; padding:4px 10px; font-size:11.5px;"
-                    onclick="removeMistakeQuestion('${escapeHTML(subj.id)}', '${escapeHTML(item.q)}'); render();"
+                    onclick="removeMistakeQuestionById('${escapeHTML(subj.id)}', '${escapeHTML(item.id || "")}')"
                   >
                     إزالة من الأخطاء ✓
                   </button>
@@ -4169,6 +4311,37 @@ function renderManage() {
           </select>
         </div>
       </div>
+
+      ${filterSubj && filterSubj.exams.length > 0 ? `
+        <div style="margin-bottom:14px;">
+          <div style="font-size:13px; font-weight:700; color:var(--sub-heading); margin-bottom:8px;">
+            امتحانات مادة «${escapeHTML(filterSubj.title)}» (${filterSubj.exams.length}):
+          </div>
+          ${filterSubj.exams.map(ex => {
+            const isBasePastPapers = String(ex.id).endsWith("__past_papers");
+            const exFilledCount = ex.questions.filter(q => !q.__isEmptySlot).length;
+            return `
+              <div class="slot-row">
+                <div>
+                  <strong>${escapeHTML(ex.title)}</strong>
+                  <span class="badge" style="margin-right:6px;">${exFilledCount} سؤال</span>
+                  ${isBasePastPapers ? `<span style="font-size:12px; color:var(--muted); margin-right:6px;">(أساسي)</span>` : ""}
+                </div>
+                ${!isBasePastPapers ? `
+                  <button
+                    type="button"
+                    class="btn-danger-outline"
+                    style="width:auto; padding:6px 12px; font-size:12px;"
+                    onclick="deleteExamFromSubject('${escapeHTML(filterSubj.id)}', '${escapeHTML(ex.id)}', '${escapeHTML(ex.title)}')"
+                  >
+                    حذف الامتحان
+                  </button>
+                ` : ""}
+              </div>
+            `;
+          }).join("")}
+        </div>
+      ` : ""}
 
       ${activeExam ? `
         <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
@@ -4858,8 +5031,6 @@ function render() {
   if (state.view === "name") {
     headerActions.style.display = "none";
     app.innerHTML = renderNameScreen();
-    const btn = document.getElementById("enterPlatformBtn");
-    if (btn) btn.addEventListener("click", submitUserName);
     return;
   }
 
@@ -4892,9 +5063,11 @@ Object.assign(window, {
   continueFromGreeting,
   hideZekrToast,
   toggleOnlineDrawer,
+  closeOnlineDrawer,
   openMistakesView,
   startMistakesPractice,
   removeMistakeQuestion,
+  removeMistakeQuestionById,
   clearMistakesForSubject,
   submitSuggestion,
   deleteSuggestion,
@@ -4931,6 +5104,7 @@ Object.assign(window, {
   saveEditedSubject,
   createNewSubject,
   createNewExamInSubject,
+  deleteExamFromSubject,
   exportPlatformData,
   handleImportData,
   importQuickExamCode,
