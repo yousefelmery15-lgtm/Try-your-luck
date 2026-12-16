@@ -609,6 +609,27 @@ body.dark .recap-box {
   border-color: #1d4ed8;
 }
 
+.study-pdf-box {
+  border: 1.5px solid #cbd5e1;
+  background: var(--surface-alt);
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 18px;
+}
+
+body.dark .study-pdf-box {
+  border-color: #334155;
+}
+
+.pdf-viewer-frame {
+  width: 100%;
+  height: 460px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-top: 12px;
+  background: var(--surface);
+}
+
 .video-card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1045,6 +1066,9 @@ footer {
   .subject-row-action {
     width: 100%;
   }
+  .pdf-viewer-frame {
+    height: 340px;
+  }
 }
 
 @media(max-width:450px) {
@@ -1432,6 +1456,7 @@ function defaultCatalogData() {
     questionOverrides: {},
     slotCapacity: {},
     subjectVideos: {},
+    subjectStudyPdfs: {},
     visitorLogs: [],
     suggestions: []
   };
@@ -1447,6 +1472,9 @@ function mergeSeededQuestionsIntoCatalog(rawData) {
   };
   merged.subjectVideos = {
     ...(merged.subjectVideos && typeof merged.subjectVideos === "object" ? merged.subjectVideos : {})
+  };
+  merged.subjectStudyPdfs = {
+    ...(merged.subjectStudyPdfs && typeof merged.subjectStudyPdfs === "object" ? merged.subjectStudyPdfs : {})
   };
   merged.visitorLogs = Array.isArray(merged.visitorLogs) ? merged.visitorLogs : [];
   merged.suggestions = Array.isArray(merged.suggestions) ? merged.suggestions : [];
@@ -1930,7 +1958,8 @@ function isCatalogStructurallyDifferent(a, b) {
     customQuestions: obj.customQuestions || {},
     questionOverrides: obj.questionOverrides || {},
     slotCapacity: obj.slotCapacity || {},
-    subjectVideos: obj.subjectVideos || {}
+    subjectVideos: obj.subjectVideos || {},
+    subjectStudyPdfs: obj.subjectStudyPdfs || {}
   });
   return JSON.stringify(pickPublic(a)) !== JSON.stringify(pickPublic(b));
 }
@@ -2139,6 +2168,32 @@ function convertVideoUrlToEmbed(rawUrl) {
   };
 }
 
+function convertPdfUrlToViewable(rawUrl) {
+  const url = String(rawUrl || "").trim();
+  if (!url) return { viewUrl: "", directUrl: "" };
+
+  const driveFileMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+  if (driveFileMatch) {
+    return {
+      viewUrl: `https://drive.google.com/file/d/${driveFileMatch[1]}/preview`,
+      directUrl: url
+    };
+  }
+
+  const driveOpenMatch = url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (url.includes("drive.google.com") && driveOpenMatch) {
+    return {
+      viewUrl: `https://drive.google.com/file/d/${driveOpenMatch[1]}/preview`,
+      directUrl: url
+    };
+  }
+
+  return {
+    viewUrl: url,
+    directUrl: url
+  };
+}
+
 function getSubjectsData(includeEmptySlots = false) {
   const currentKey = JSON.stringify({
     subjectOverrides: catalogData.subjectOverrides || {},
@@ -2147,7 +2202,8 @@ function getSubjectsData(includeEmptySlots = false) {
     customQuestions: catalogData.customQuestions || {},
     questionOverrides: catalogData.questionOverrides || {},
     slotCapacity: catalogData.slotCapacity || {},
-    subjectVideos: catalogData.subjectVideos || {}
+    subjectVideos: catalogData.subjectVideos || {},
+    subjectStudyPdfs: catalogData.subjectStudyPdfs || {}
   });
   if (subjectsCacheKey === currentKey) {
     if (includeEmptySlots && cachedSubjectsWithSlots) return cachedSubjectsWithSlots;
@@ -2164,6 +2220,7 @@ function getSubjectsData(includeEmptySlots = false) {
   const questionOverridesMap = catalogData.questionOverrides || {};
   const slotCapacityMap = catalogData.slotCapacity || {};
   const videosMap = catalogData.subjectVideos || {};
+  const studyPdfsMap = catalogData.subjectStudyPdfs || {};
 
   const mergedBase = BASE_SUBJECTS.map(s => {
     const ov = overrides[s.id] || {};
@@ -2176,6 +2233,7 @@ function getSubjectsData(includeEmptySlots = false) {
       ...s,
       ...ov,
       videos: Array.isArray(videosMap[s.id]) ? videosMap[s.id] : [],
+      studyPdfs: Array.isArray(studyPdfsMap[s.id]) ? studyPdfsMap[s.id] : [],
       exams: [...baseExams, ...extraEx]
     };
   });
@@ -2189,6 +2247,7 @@ function getSubjectsData(includeEmptySlots = false) {
       ...s,
       ...ov,
       videos: Array.isArray(videosMap[s.id]) ? videosMap[s.id] : [],
+      studyPdfs: Array.isArray(studyPdfsMap[s.id]) ? studyPdfsMap[s.id] : [],
       exams: [...exList, ...(extraExamsMap[s.id] || [])]
     };
   });
@@ -2304,6 +2363,8 @@ let state = {
   mistakesSelectedSubject: "all",
   recapOpen: false,
   activeVideoId: "",
+  studyPdfsOpen: true,
+  activeStudyPdfId: "",
   sessionQuestions: [],
   shuffleQuestions: false,
   shuffleOptions: false,
@@ -2338,6 +2399,9 @@ let state = {
   videoSubjectId: "",
   videoTitleInput: "",
   videoUrlInput: "",
+  pdfSubjectId: "",
+  pdfTitleInput: "",
+  pdfUrlInput: "",
   manageSubjectFilter: "",
   slotsExamId: "",
   showAllEmptySlots: false,
@@ -2438,7 +2502,7 @@ function continueFromGreeting() {
   render();
 }
 
-/* ====== تسجيل دخول الإدارة (كما هو بدون تغيير في طريقته) ====== */
+/* ====== تسجيل دخول الإدارة ====== */
 function openAdminAuthView() {
   clearGreetingTimer();
   state.adminAuthError = "";
@@ -2564,6 +2628,7 @@ function initDefaultView() {
     }
     if (!state.newExamSubjectId) state.newExamSubjectId = subjects[0].id;
     if (!state.videoSubjectId) state.videoSubjectId = subjects[0].id;
+    if (!state.pdfSubjectId) state.pdfSubjectId = subjects[0].id;
     if (!state.manageSubjectFilter) {
       state.manageSubjectFilter = subjects[0].id;
       state.slotsExamId = subjects[0].exams[0] ? subjects[0].exams[0].id : "";
@@ -2787,9 +2852,23 @@ function openSubject(subjectId) {
   const subj = getSubjectById(subjectId, false);
   if (!subj) return;
   state.subjectId = subj.id;
-  state.recapOpen = subj.videos && subj.videos.length > 0;
+  state.recapOpen = true;
   state.activeVideoId = (subj.videos && subj.videos[0]) ? subj.videos[0].id : "";
+  state.studyPdfsOpen = true;
+  state.activeStudyPdfId = (subj.studyPdfs && subj.studyPdfs[0]) ? subj.studyPdfs[0].id : "";
   state.view = "subject";
+  render();
+}
+
+function selectSubjectVideo(videoId) {
+  state.activeVideoId = videoId;
+  state.recapOpen = true;
+  render();
+}
+
+function selectSubjectStudyPdf(pdfId) {
+  state.activeStudyPdfId = pdfId;
+  state.studyPdfsOpen = true;
   render();
 }
 
@@ -2876,6 +2955,7 @@ function openManage() {
     state.editEmoji = current.emoji;
     state.editDesc = current.desc;
     if (!state.videoSubjectId) state.videoSubjectId = current.id;
+    if (!state.pdfSubjectId) state.pdfSubjectId = current.id;
     if (!state.manageSubjectFilter) state.manageSubjectFilter = current.id;
     const filterSubj = subjects.find(s => s.id === state.manageSubjectFilter) || current;
     if (!filterSubj.exams.some(e => e.id === state.slotsExamId)) {
@@ -3159,19 +3239,25 @@ async function addVideoToSubject() {
     return;
   }
 
+  const newVideo = {
+    id: "vid_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+    title,
+    url
+  };
+
   const next = JSON.parse(JSON.stringify(catalogData));
   if (!next.subjectVideos || typeof next.subjectVideos !== "object") next.subjectVideos = {};
   if (!Array.isArray(next.subjectVideos[subjId])) next.subjectVideos[subjId] = [];
 
-  next.subjectVideos[subjId].push({
-    id: "vid_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
-    title,
-    url
-  });
+  next.subjectVideos[subjId].push(newVideo);
 
   state.videoSubjectId = subjId;
   state.videoTitleInput = "";
   state.videoUrlInput = "";
+  if (state.subjectId === subjId) {
+    state.activeVideoId = newVideo.id;
+    state.recapOpen = true;
+  }
   await persistCatalog(next);
   state.manageMsg = `تم إضافة فيديو «${title}» في قسم (تعالى أفكرك المنهج بيقول إيه 😉).`;
   render();
@@ -3185,8 +3271,67 @@ async function removeVideoFromSubject(subjId, videoId) {
   if (next.subjectVideos && Array.isArray(next.subjectVideos[subjId])) {
     next.subjectVideos[subjId] = next.subjectVideos[subjId].filter(v => v.id !== videoId);
   }
+  if (state.activeVideoId === videoId) {
+    state.activeVideoId = (next.subjectVideos?.[subjId]?.[0]?.id) || "";
+  }
   await persistCatalog(next);
   state.manageMsg = "تم حذف الفيديو بنجاح.";
+  render();
+}
+
+async function addStudyPdfToSubject() {
+  if (!isAdmin()) return;
+  const subjSelect = document.getElementById("pdfSubjectSelect");
+  const titleEl = document.getElementById("pdfTitleInput");
+  const urlEl = document.getElementById("pdfUrlInput");
+
+  const subjId = ((subjSelect ? subjSelect.value : state.pdfSubjectId) || "").trim();
+  const title = ((titleEl ? titleEl.value : state.pdfTitleInput) || "").trim();
+  const url = ((urlEl ? urlEl.value : state.pdfUrlInput) || "").trim();
+
+  if (!subjId || !title || !url) {
+    state.manageMsg = "اختر المادة واكتب عنوان ملف الـ PDF ورابطه أولاً.";
+    render();
+    return;
+  }
+
+  const newPdf = {
+    id: "pdf_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+    title,
+    url
+  };
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  if (!next.subjectStudyPdfs || typeof next.subjectStudyPdfs !== "object") next.subjectStudyPdfs = {};
+  if (!Array.isArray(next.subjectStudyPdfs[subjId])) next.subjectStudyPdfs[subjId] = [];
+
+  next.subjectStudyPdfs[subjId].push(newPdf);
+
+  state.pdfSubjectId = subjId;
+  state.pdfTitleInput = "";
+  state.pdfUrlInput = "";
+  if (state.subjectId === subjId) {
+    state.activeStudyPdfId = newPdf.id;
+    state.studyPdfsOpen = true;
+  }
+  await persistCatalog(next);
+  state.manageMsg = `تم إضافة ملف PDF «${title}» للمذاكرة داخل المادة بنجاح.`;
+  render();
+}
+
+async function removeStudyPdfFromSubject(subjId, pdfId) {
+  if (!isAdmin()) return;
+  const ok = await openConfirmModal("هل تريد حذف ملف الـ PDF هذا من المادة؟", "حذف ملف PDF", "حذف");
+  if (!ok) return;
+  const next = JSON.parse(JSON.stringify(catalogData));
+  if (next.subjectStudyPdfs && Array.isArray(next.subjectStudyPdfs[subjId])) {
+    next.subjectStudyPdfs[subjId] = next.subjectStudyPdfs[subjId].filter(p => p.id !== pdfId);
+  }
+  if (state.activeStudyPdfId === pdfId) {
+    state.activeStudyPdfId = (next.subjectStudyPdfs?.[subjId]?.[0]?.id) || "";
+  }
+  await persistCatalog(next);
+  state.manageMsg = "تم حذف ملف الـ PDF بنجاح.";
   render();
 }
 
@@ -3414,7 +3559,8 @@ function handleImportData(input) {
         customQuestions: data.customQuestions && typeof data.customQuestions === "object" ? data.customQuestions : catalogData.customQuestions,
         questionOverrides: data.questionOverrides && typeof data.questionOverrides === "object" ? data.questionOverrides : catalogData.questionOverrides,
         slotCapacity: data.slotCapacity && typeof data.slotCapacity === "object" ? data.slotCapacity : catalogData.slotCapacity,
-        subjectVideos: data.subjectVideos && typeof data.subjectVideos === "object" ? data.subjectVideos : catalogData.subjectVideos
+        subjectVideos: data.subjectVideos && typeof data.subjectVideos === "object" ? data.subjectVideos : catalogData.subjectVideos,
+        subjectStudyPdfs: data.subjectStudyPdfs && typeof data.subjectStudyPdfs === "object" ? data.subjectStudyPdfs : catalogData.subjectStudyPdfs
       };
       await persistCatalog(next);
       state.manageMsg = "تم استيراد بيانات المنصة ورفعها للسحابة بنجاح.";
@@ -3606,12 +3752,12 @@ function fixArabicPdfLine(line) {
   const clean = String(line || "").trim();
   if (!clean) return "";
 
-  const hasArabic = /[\u0600-\u06FF]/.test(clean);
+  const hasArabic = /[؀-ۿ]/.test(clean);
   if (!hasArabic) return clean;
 
   const words = clean.split(/\s+/).map(token => {
     const chars = Array.from(token);
-    const singleArabicChars = chars.filter(c => /[\u0600-\u06FF\u064B-\u065F]/.test(c));
+    const singleArabicChars = chars.filter(c => /[؀-ۿً-ٟ]/.test(c));
     return singleArabicChars.length >= 2 && chars.length <= 2 ? chars.join("") : token;
   });
 
@@ -3622,17 +3768,20 @@ function fixArabicPdfLine(line) {
 
   let candidate = reversedHits > originalHits ? reversedChars : clean;
 
+  const OPEN_PAREN_TOKEN = "__OPEN_PAREN_TOKEN__";
+  const CLOSE_PAREN_TOKEN = "__CLOSE_PAREN_TOKEN__";
   candidate = candidate
-    .replace(/\(/g, "\u0000")
-    .replace(/\)/g, "(")
-    .replace(/\u0000/g, ")");
+    .replace(/\(/g, OPEN_PAREN_TOKEN)
+    .replace(/\)/g, CLOSE_PAREN_TOKEN)
+    .replace(new RegExp(OPEN_PAREN_TOKEN, "g"), ")")
+    .replace(new RegExp(CLOSE_PAREN_TOKEN, "g"), "(");
 
   candidate = candidate
     .split(/\s+/)
     .reduce((acc, part) => {
-      const isSingleLetter = /^[\u0600-\u06FF\u064B-\u065F]$/.test(part);
+      const isSingleLetter = /^[؀-ۿً-ٟ]$/.test(part);
       const prev = acc[acc.length - 1] || "";
-      const prevIsSingleLetter = /^[\u0600-\u06FF\u064B-\u065F]$/.test(prev);
+      const prevIsSingleLetter = /^[؀-ۿً-ٟ]$/.test(prev);
       if (isSingleLetter && prevIsSingleLetter) {
         acc[acc.length - 1] = prev + part;
       } else {
@@ -3687,7 +3836,7 @@ async function handlePdfUpload(input) {
       rows.sort((a, b) => b.y - a.y);
 
       const pageLines = rows.map(row => {
-        const hasArabic = row.spans.some(s => /[\u0600-\u06FF]/.test(s.str));
+        const hasArabic = row.spans.some(s => /[؀-ۿ]/.test(s.str));
         row.spans.sort((a, b) => hasArabic ? (b.x - a.x) : (a.x - b.x));
         const joined = row.spans.map(s => s.str).join(" ");
         return fixArabicPdfLine(joined);
@@ -3790,7 +3939,7 @@ function parseAnswerLine(ansLineText, options) {
 }
 
 function parseSingleQuestionBlock(blockText) {
-  const cleaned = normalizeArabicDigits(blockText || "").replace(/\r/g, "").trim();
+  const cleaned = normalizeArabicDigits(blockText || "").replace(/\r\n/g, "\n").trim();
   if (!cleaned) return null;
 
   const lines = cleaned.split("\n").map(l => l.trim()).filter(Boolean);
@@ -3882,7 +4031,7 @@ function autoParseDrafts() {
 
   const normalizedRaw = raw
     .replace(/^---\s*(صفحة|صورة)\s*\d+\s*---$/gm, "")
-    .replace(/\r/g, "");
+    .replace(/\r\n/g, "\n");
 
   const hasHorizontalDivider = /^\s*[-─━_=*]{3,}\s*$/m.test(normalizedRaw);
   let blocks = [];
@@ -4256,6 +4405,7 @@ function renderHome() {
     <section class="vertical-list">
       ${subjects.map(s => {
         const subjMistakesCount = Array.isArray(mistakesMap[s.id]) ? mistakesMap[s.id].length : 0;
+        const pdfsCount = Array.isArray(s.studyPdfs) ? s.studyPdfs.length : 0;
         return `
           <div class="card subject-row-card">
             <div class="subject-row-info">
@@ -4266,6 +4416,7 @@ function renderHome() {
                 <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
                   <span class="badge">${s.exams.length} امتحان</span>
                   ${s.videos && s.videos.length ? `<span class="badge">🎬 ${s.videos.length} فيديو شرح</span>` : ""}
+                  ${pdfsCount > 0 ? `<span class="badge">📄 ${pdfsCount} ملف PDF</span>` : ""}
                   ${subjMistakesCount > 0 ? `<span class="badge badge-danger">⚠️ ${subjMistakesCount} خطأ للمراجعة</span>` : ""}
                 </div>
               </div>
@@ -4303,8 +4454,8 @@ function renderHome() {
       ${adminActive ? `
         <div class="card">
           <div class="emoji">🛠️</div>
-          <h3>إدارة المنصة والخانات والفيديوهات</h3>
-          <p>إضافة وحذف الامتحانات، إضافة فيديوهات الشرح، متابعة الداخلين والاقتراحات، والتحكم في الخانات.</p>
+          <h3>إدارة المنصة والخانات والفيديوهات وملفات PDF</h3>
+          <p>إضافة وحذف الامتحانات، إضافة فيديوهات الشرح وملفات PDF للمذاكرة، متابعة الداخلين والاقتراحات.</p>
           <button onclick="openManage()">فتح الإدارة</button>
         </div>
 
@@ -4462,7 +4613,18 @@ function renderSubjectPage() {
 
   const videos = Array.isArray(subj.videos) ? subj.videos : [];
   const selectedVideo = videos.find(v => v.id === state.activeVideoId) || videos[0] || null;
+  if (selectedVideo && state.activeVideoId !== selectedVideo.id) {
+    state.activeVideoId = selectedVideo.id;
+  }
   const embedInfo = selectedVideo ? convertVideoUrlToEmbed(selectedVideo.url) : null;
+
+  const studyPdfs = Array.isArray(subj.studyPdfs) ? subj.studyPdfs : [];
+  const selectedPdf = studyPdfs.find(p => p.id === state.activeStudyPdfId) || studyPdfs[0] || null;
+  if (selectedPdf && state.activeStudyPdfId !== selectedPdf.id) {
+    state.activeStudyPdfId = selectedPdf.id;
+  }
+  const pdfViewInfo = selectedPdf ? convertPdfUrlToViewable(selectedPdf.url) : null;
+
   const mistakesMap = getUserMistakesMap();
   const subjMistakes = Array.isArray(mistakesMap[subj.id]) ? mistakesMap[subj.id] : [];
 
@@ -4503,7 +4665,7 @@ function renderSubjectPage() {
           <div>
             <div style="font-weight:800; font-size:16px; color:var(--primary-text);">🎬 تعالى أفكرك المنهج بيقول إيه 😉</div>
             <div style="font-size:12px; color:var(--muted); margin-top:2px;">
-              فيديوهات ملخص سريع للمادة بالذكاء الاصطناعي عشان تلم المنهج قبل ما تحل
+              فيديوهات ملخص سريع للمادة عشان تلم المنهج قبل ما تحل
             </div>
           </div>
           <button
@@ -4524,17 +4686,32 @@ function renderSubjectPage() {
           ` : `
             <div class="video-card">
               ${videos.length > 1 ? `
-                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-                  ${videos.map((v, idx) => `
-                    <button
-                      type="button"
-                      class="${selectedVideo && selectedVideo.id === v.id ? "" : "btn-secondary"}"
-                      style="width:auto; padding:6px 12px; font-size:12px;"
-                      onclick="state.activeVideoId = '${escapeHTML(v.id)}'; render();"
-                    >
-                      ${idx + 1}. ${escapeHTML(v.title)}
-                    </button>
-                  `).join("")}
+                <div style="margin-bottom:12px;">
+                  <div style="font-size:12px; font-weight:700; color:var(--muted); margin-bottom:6px;">
+                    اختر الفيديو (${videos.length} متاح):
+                  </div>
+                  <select
+                    style="width:100%; margin-bottom:8px;"
+                    onchange="selectSubjectVideo(this.value)"
+                  >
+                    ${videos.map((v, idx) => `
+                      <option value="${escapeHTML(v.id)}" ${selectedVideo && selectedVideo.id === v.id ? "selected" : ""}>
+                        ${idx + 1}. ${escapeHTML(v.title)}
+                      </option>
+                    `).join("")}
+                  </select>
+                  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    ${videos.map((v, idx) => `
+                      <button
+                        type="button"
+                        class="${selectedVideo && selectedVideo.id === v.id ? "" : "btn-secondary"}"
+                        style="width:auto; padding:6px 12px; font-size:12px;"
+                        onclick="selectSubjectVideo('${escapeHTML(v.id)}')"
+                      >
+                        ${idx + 1}. ${escapeHTML(v.title)}
+                      </button>
+                    `).join("")}
+                  </div>
                 </div>
               ` : ""}
 
@@ -4547,17 +4724,92 @@ function renderSubjectPage() {
                 </div>
                 ${embedInfo && embedInfo.type === "video" ? `
                   <div class="video-frame-wrap">
-                    <video controls src="${escapeHTML(embedInfo.embedUrl)}"></video>
+                    <video key="${escapeHTML(selectedVideo.id)}" controls src="${escapeHTML(embedInfo.embedUrl)}"></video>
                   </div>
                 ` : embedInfo && embedInfo.embedUrl ? `
                   <div class="video-frame-wrap">
                     <iframe
+                      key="${escapeHTML(selectedVideo.id)}"
                       src="${escapeHTML(embedInfo.embedUrl)}"
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                       allowfullscreen
                     ></iframe>
                   </div>
                 ` : ""}
+              ` : ""}
+            </div>
+          `}
+        ` : ""}
+      </div>
+
+      <div class="study-pdf-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:800; font-size:16px; color:var(--sub-heading);">📄 ملفات PDF للمذاكرة (${studyPdfs.length})</div>
+            <div style="font-size:12px; color:var(--muted); margin-top:2px;">
+              ملخصات وملفات مذاكرة خاصة بالمادة تقدر تقرأها أو تفتحها مباشرة
+            </div>
+          </div>
+          <button
+            type="button"
+            class="btn-secondary"
+            style="width:auto; padding:7px 14px; font-size:13px;"
+            onclick="state.studyPdfsOpen = !state.studyPdfsOpen; render();"
+          >
+            ${state.studyPdfsOpen ? "إخفاء الملفات" : `عرض ملفات PDF (${studyPdfs.length})`}
+          </button>
+        </div>
+
+        ${state.studyPdfsOpen ? `
+          ${studyPdfs.length === 0 ? `
+            <div class="video-card" style="text-align:center; color:var(--muted); font-size:13px;">
+              لا توجد ملفات PDF مضافة للمذاكرة في هذه المادة حاليًا.
+            </div>
+          ` : `
+            <div class="video-card">
+              ${studyPdfs.length > 1 ? `
+                <div style="margin-bottom:12px;">
+                  <div style="font-size:12px; font-weight:700; color:var(--muted); margin-bottom:6px;">
+                    اختر ملف المذاكرة (${studyPdfs.length} متاح):
+                  </div>
+                  <select
+                    style="width:100%; margin-bottom:8px;"
+                    onchange="selectSubjectStudyPdf(this.value)"
+                  >
+                    ${studyPdfs.map((p, idx) => `
+                      <option value="${escapeHTML(p.id)}" ${selectedPdf && selectedPdf.id === p.id ? "selected" : ""}>
+                        ${idx + 1}. ${escapeHTML(p.title)}
+                      </option>
+                    `).join("")}
+                  </select>
+                  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    ${studyPdfs.map((p, idx) => `
+                      <button
+                        type="button"
+                        class="${selectedPdf && selectedPdf.id === p.id ? "" : "btn-secondary"}"
+                        style="width:auto; padding:6px 12px; font-size:12px;"
+                        onclick="selectSubjectStudyPdf('${escapeHTML(p.id)}')"
+                      >
+                        ${idx + 1}. ${escapeHTML(p.title)}
+                      </button>
+                    `).join("")}
+                  </div>
+                </div>
+              ` : ""}
+
+              ${selectedPdf && pdfViewInfo ? `
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <strong style="color:var(--text-strong);">📘 ${escapeHTML(selectedPdf.title)}</strong>
+                  <a href="${escapeHTML(pdfViewInfo.directUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:12.5px; color:var(--primary-text); font-weight:700;">
+                    فتح / تحميل الـ PDF في نافذة جديدة ↗
+                  </a>
+                </div>
+                <iframe
+                  key="${escapeHTML(selectedPdf.id)}"
+                  class="pdf-viewer-frame"
+                  src="${escapeHTML(pdfViewInfo.viewUrl)}"
+                  title="${escapeHTML(selectedPdf.title)}"
+                ></iframe>
               ` : ""}
             </div>
           `}
@@ -4679,6 +4931,10 @@ function renderManage() {
   if (videoSubj && state.videoSubjectId !== videoSubj.id) state.videoSubjectId = videoSubj.id;
   const videoSubjList = videoSubj && Array.isArray(videoSubj.videos) ? videoSubj.videos : [];
 
+  const pdfSubj = subjects.find(s => s.id === state.pdfSubjectId) || subjects[0];
+  if (pdfSubj && state.pdfSubjectId !== pdfSubj.id) state.pdfSubjectId = pdfSubj.id;
+  const pdfSubjList = pdfSubj && Array.isArray(pdfSubj.studyPdfs) ? pdfSubj.studyPdfs : [];
+
   const visitorLogs = Array.isArray(catalogData.visitorLogs) ? catalogData.visitorLogs : [];
   const suggestionsList = Array.isArray(catalogData.suggestions) ? catalogData.suggestions : [];
 
@@ -4693,7 +4949,7 @@ function renderManage() {
   return `
     <div class="panel">
       <div class="panel-header">
-        <h2>🛠️ إدارة المنصة والفيديوهات والخانات</h2>
+        <h2>🛠️ إدارة المنصة والفيديوهات وملفات PDF والخانات</h2>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" class="btn-secondary" style="width:auto; padding:8px 12px; font-size:13px;" onclick="bindCurrentDeviceAsAdmin()">تثبيت الإدارة على هذا الجهاز</button>
           <button type="button" class="btn-secondary" style="width:auto; padding:8px 12px; font-size:13px;" onclick="copyAdminDirectLink()">نسخ رابط المنصة</button>
@@ -4730,7 +4986,7 @@ function renderManage() {
 
       <h3 style="margin-bottom:8px; color:var(--sub-heading);">🎬 إدارة فيديوهات «تعالى أفكرك المنهج بيقول إيه 😉»</h3>
       <p style="font-size:13px; color:var(--muted); margin-bottom:12px; line-height:1.7;">
-        ارفع فيديو الملخص (من NotebookLM) على YouTube (غير مدرج) أو Google Drive والصق الرابط هنا ليظهر للطلاب داخل المادة.
+        ارفع فيديو الملخص على YouTube (غير مدرج) أو Google Drive والصق الرابط هنا ليظهر للطلاب داخل المادة.
       </p>
 
       <div class="form-grid">
@@ -4764,6 +5020,51 @@ function renderManage() {
                 <div style="font-size:12px; color:var(--muted); word-break:break-all; margin-top:2px;">${escapeHTML(v.url)}</div>
               </div>
               <button type="button" class="btn-danger-outline" style="width:auto; padding:6px 12px; font-size:12px;" onclick="removeVideoFromSubject('${escapeHTML(videoSubj.id)}', '${escapeHTML(v.id)}')">
+                حذف
+              </button>
+            </div>
+          `).join("")}
+        </div>
+      ` : ""}
+
+      <hr style="margin:24px 0; border:none; border-top:1px solid var(--border);">
+
+      <h3 style="margin-bottom:8px; color:var(--sub-heading);">📄 إضافة ملفات PDF للمذاكرة داخل المواد</h3>
+      <p style="font-size:13px; color:var(--muted); margin-bottom:12px; line-height:1.7;">
+        أضف رابط ملف PDF للمذاكرة (Google Drive أو رابط مباشر للملف) ليظهر للطلاب داخل صفحة المادة للمذاكرة والفتح والتحميل.
+      </p>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>اختر المادة:</label>
+          <select id="pdfSubjectSelect" style="width:100%;" onchange="state.pdfSubjectId = this.value; render();">
+            ${subjects.map(s => `
+              <option value="${escapeHTML(s.id)}" ${pdfSubj && pdfSubj.id === s.id ? "selected" : ""}>${escapeHTML(s.emoji)} ${escapeHTML(s.title)}</option>
+            `).join("")}
+          </select>
+        </div>
+        <div class="field">
+          <label>عنوان ملف الـ PDF:</label>
+          <input id="pdfTitleInput" type="text" placeholder="مثال: ملخص الفصل الأول والثاني PDF" value="${escapeHTML(state.pdfTitleInput)}" oninput="state.pdfTitleInput = this.value;">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>رابط ملف الـ PDF (Google Drive أو رابط مباشر):</label>
+        <input id="pdfUrlInput" type="url" placeholder="https://drive.google.com/file/d/... أو https://.../file.pdf" value="${escapeHTML(state.pdfUrlInput)}" oninput="state.pdfUrlInput = this.value;">
+      </div>
+
+      <button type="button" class="btn-success" onclick="addStudyPdfToSubject()">+ إضافة ملف PDF للمذاكرة</button>
+
+      ${pdfSubjList.length > 0 ? `
+        <div style="margin-top:12px;">
+          ${pdfSubjList.map((p, idx) => `
+            <div class="slot-row">
+              <div style="flex:1;">
+                <strong>${idx + 1}. ${escapeHTML(p.title)}</strong>
+                <div style="font-size:12px; color:var(--muted); word-break:break-all; margin-top:2px;">${escapeHTML(p.url)}</div>
+              </div>
+              <button type="button" class="btn-danger-outline" style="width:auto; padding:6px 12px; font-size:12px;" onclick="removeStudyPdfFromSubject('${escapeHTML(pdfSubj.id)}', '${escapeHTML(p.id)}')">
                 حذف
               </button>
             </div>
@@ -5639,6 +5940,8 @@ Object.assign(window, {
   toggleDarkMode,
   showHome,
   openSubject,
+  selectSubjectVideo,
+  selectSubjectStudyPdf,
   startExam,
   goToQuestion,
   jumpToFirstUnanswered,
@@ -5662,6 +5965,8 @@ Object.assign(window, {
   addMoreSlotsCapacity,
   addVideoToSubject,
   removeVideoFromSubject,
+  addStudyPdfToSubject,
+  removeStudyPdfFromSubject,
   handleSelectEditSubject,
   saveEditedSubject,
   createNewSubject,
