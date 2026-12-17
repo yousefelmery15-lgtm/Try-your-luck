@@ -1517,8 +1517,6 @@ const OWNER_DISPLAY_NAME = "يوسف السيد الميرى";
 const ADMIN_EMAIL_STORAGE_KEY = "try_luck_admin_email_v1";
 const ALLOWED_ADMIN_EMAILS = [];
 
-const PAST_PAPERS_EXAM_TITLE = "اختبارات سنين سابقة";
-const MIN_QUESTION_SLOTS = 50;
 const MAX_QUESTIONS_PER_EXAM = 50;
 const ONLINE_TTL_MS = 120 * 1000;
 
@@ -1537,34 +1535,7 @@ const AZKAR_LIST = [
   { kind: "motivation", text: "الاستمرارية أهم من السرعة؛ خذ نفساً عميقاً وأكمل بثقة 🚀" }
 ];
 
-const INITIAL_SEEDED_QUESTIONS = {
-  "cultural_issues::cultural_issues__past_papers": [
-    {
-      type: "mcq",
-      q: "ذات برامج خاصة للتثقيف السياسي والمدني تعرف المواطنين بالدستور والقانون وحقوق ومسؤوليات المواطنة والمؤسسات الشرعية والقانونية.",
-      options: [
-        "أ) المؤسسات المدنية",
-        "ب) المؤسسات الإعلامية",
-        "ج) منظمات المجتمع المدني",
-        "د) المؤسسات البيئية"
-      ],
-      answer: 1,
-      note: "الإجابة الصحيحة: ب) المؤسسات الإعلامية"
-    },
-    {
-      type: "mcq",
-      q: "تلعب ........ دوراً كبيراً في دعم المواطنة الواعية والمسؤولة والفعالة لعمق تأثيرها في نفوس المواطنين.",
-      options: [
-        "أ) المؤسسة الإعلامية",
-        "ب) المؤسسة الدينية",
-        "ج) منظمات المجتمع المدني",
-        "د) كل ما سبق"
-      ],
-      answer: 1,
-      note: "الإجابة الصحيحة: ب) المؤسسة الدينية"
-    }
-  ]
-};
+const INITIAL_SEEDED_QUESTIONS = {};
 
 const YOUSSEF_WELCOME_BODY =
 `ازيكم يخواتى طلبة اساسى خاصة عاملين اى 😉
@@ -1658,13 +1629,7 @@ const RAW_SUBJECT_TITLES = [
 
 const BASE_SUBJECTS = RAW_SUBJECT_TITLES.map(s => ({
   ...s,
-  exams: [
-    {
-      id: `${s.id}__past_papers`,
-      title: PAST_PAPERS_EXAM_TITLE,
-      questions: []
-    }
-  ]
+  exams: []
 }));
 
 const USER_NAME_KEY = "try_luck_user_name_v3";
@@ -1741,19 +1706,56 @@ function readJsonStorage(key, fallback) {
   }
 }
 
-/* ====== القائمة الشرفية للمتفوقين (score >= total - 2) ====== */
-let honorRollList = Array.isArray(readJsonStorage(HONOR_ROLL_CACHE_KEY, []))
-  ? readJsonStorage(HONOR_ROLL_CACHE_KEY, [])
-  : [];
+/* ====== القائمة الشرفية للمتفوقين (تصل للإدارة أولاً للموافقة + مدة عرض + حذف) ====== */
+function normalizeHonorDocData(raw) {
+  const obj = raw && typeof raw === "object" ? raw : {};
+  return {
+    approved: Array.isArray(obj.approved) ? obj.approved : (Array.isArray(obj.items) ? obj.items : []),
+    pending: Array.isArray(obj.pending) ? obj.pending : []
+  };
+}
+
+function getActiveApprovedHonorList(list = honorRollState.approved) {
+  const now = Date.now();
+  return (Array.isArray(list) ? list : []).filter(item => {
+    if (!item || !item.studentName) return false;
+    const expiresAt = Number(item.expiresAt || 0);
+    return !expiresAt || expiresAt > now;
+  });
+}
+
+function formatHonorDurationLabel(item) {
+  const expiresAt = Number(item && item.expiresAt ? item.expiresAt : 0);
+  if (!expiresAt) return "دائم (بدون مدة محددة)";
+  const remainingMs = expiresAt - Date.now();
+  if (remainingMs <= 0) return "منتهي";
+  const hours = Math.ceil(remainingMs / (60 * 60 * 1000));
+  if (hours < 48) return `ينتهي خلال ~${hours} ساعة`;
+  const days = Math.ceil(remainingMs / (24 * 60 * 60 * 1000));
+  return `ينتهي خلال ~${days} يوم`;
+}
+
+let honorRollState = normalizeHonorDocData(readJsonStorage(HONOR_ROLL_CACHE_KEY, { approved: [], pending: [] }));
+let honorRollList = getActiveApprovedHonorList(honorRollState.approved);
+let pendingHonorRequests = Array.isArray(honorRollState.pending) ? honorRollState.pending : [];
+let honorDurationSelections = {};
 
 let honorBannerDismissedThisSession = false;
 try {
   honorBannerDismissedThisSession = sessionStorage.getItem(HONOR_BANNER_DISMISSED_KEY) === "1";
 } catch {}
 
-function saveHonorRollCache(list) {
+function saveHonorRollCache(stateObj = honorRollState) {
+  const normalized = normalizeHonorDocData(stateObj);
+  const activeApproved = getActiveApprovedHonorList(normalized.approved).slice(0, 100);
+  honorRollState = {
+    approved: activeApproved,
+    pending: normalized.pending.slice(0, 100)
+  };
+  honorRollList = activeApproved;
+  pendingHonorRequests = honorRollState.pending;
   try {
-    localStorage.setItem(HONOR_ROLL_CACHE_KEY, JSON.stringify(list.slice(0, 100)));
+    localStorage.setItem(HONOR_ROLL_CACHE_KEY, JSON.stringify(honorRollState));
   } catch {}
 }
 
@@ -1771,7 +1773,18 @@ function openHonorRollView() {
   render();
 }
 
-async function recordHonorAchieverIfEligible(record) {
+async function syncHonorRollToCloud(nextState) {
+  saveHonorRollCache(nextState);
+  try {
+    await setDoc(honorRollDocRef, {
+      approved: honorRollState.approved,
+      pending: honorRollState.pending,
+      items: honorRollState.approved
+    }, { merge: false });
+  } catch {}
+}
+
+async function submitHonorCandidateIfEligible(record) {
   if (!record || typeof record.score !== "number" || typeof record.total !== "number" || record.total <= 0) {
     return false;
   }
@@ -1779,8 +1792,8 @@ async function recordHonorAchieverIfEligible(record) {
     return false;
   }
 
-  const entry = {
-    id: "honor_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+  const candidate = {
+    id: "honor_req_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
     studentName: (record.studentName || getUserName() || "طالب").trim(),
     subjectTitle: record.subjectTitle || "",
     examTitle: record.examTitle || "",
@@ -1788,33 +1801,102 @@ async function recordHonorAchieverIfEligible(record) {
     total: record.total,
     percent: record.percent,
     perfect: record.score === record.total,
-    achievedAt: record.date || new Date().toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" })
+    submittedAt: record.date || new Date().toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" })
   };
 
-  const updated = [entry, ...honorRollList].slice(0, 100);
-  honorRollList = updated;
-  saveHonorRollCache(updated);
-
+  let cloudState = normalizeHonorDocData(honorRollState);
   try {
     const snap = await getDoc(honorRollDocRef);
-    const cloudItems = snap.exists() && Array.isArray(snap.data()?.items) ? snap.data().items : [];
-    const merged = [entry, ...cloudItems].slice(0, 100);
-    await setDoc(honorRollDocRef, { items: merged }, { merge: true });
-    honorRollList = merged;
-    saveHonorRollCache(merged);
+    if (snap.exists()) {
+      cloudState = normalizeHonorDocData(snap.data());
+    }
   } catch {}
 
+  const alreadyPending = cloudState.pending.some(
+    p => normalizeName(p.studentName) === normalizeName(candidate.studentName) &&
+         p.subjectTitle === candidate.subjectTitle &&
+         p.examTitle === candidate.examTitle &&
+         p.score === candidate.score
+  );
+  if (!alreadyPending) {
+    cloudState.pending = [candidate, ...cloudState.pending].slice(0, 100);
+  }
+  await syncHonorRollToCloud(cloudState);
   return true;
+}
+
+async function approveHonorRequest(requestId) {
+  if (!isAdmin() || !requestId) return;
+  const durationSelect = document.getElementById(`honorDuration_${requestId}`);
+  const rawMs = durationSelect ? Number(durationSelect.value) : Number(honorDurationSelections[requestId] || 0);
+  const durationMs = Number.isFinite(rawMs) && rawMs > 0 ? rawMs : 0;
+
+  let cloudState = normalizeHonorDocData(honorRollState);
+  try {
+    const snap = await getDoc(honorRollDocRef);
+    if (snap.exists()) cloudState = normalizeHonorDocData(snap.data());
+  } catch {}
+
+  const target = cloudState.pending.find(p => p.id === requestId);
+  if (!target) return;
+
+  const now = Date.now();
+  const approvedEntry = {
+    ...target,
+    id: "honor_" + now + "_" + Math.random().toString(36).slice(2, 6),
+    durationMs,
+    approvedAt: now,
+    expiresAt: durationMs > 0 ? now + durationMs : 0,
+    achievedAt: new Date(now).toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" })
+  };
+
+  cloudState.pending = cloudState.pending.filter(p => p.id !== requestId);
+  cloudState.approved = [approvedEntry, ...getActiveApprovedHonorList(cloudState.approved)].slice(0, 100);
+  delete honorDurationSelections[requestId];
+
+  await syncHonorRollToCloud(cloudState);
+  state.manageMsg = `تمت الموافقة وإضافة «${approvedEntry.studentName}» إلى لوحة الشرف (${durationMs > 0 ? formatHonorDurationLabel(approvedEntry) : "دائم"}).`;
+  render();
+}
+
+async function rejectHonorRequest(requestId) {
+  if (!isAdmin() || !requestId) return;
+  let cloudState = normalizeHonorDocData(honorRollState);
+  try {
+    const snap = await getDoc(honorRollDocRef);
+    if (snap.exists()) cloudState = normalizeHonorDocData(snap.data());
+  } catch {}
+
+  cloudState.pending = cloudState.pending.filter(p => p.id !== requestId);
+  delete honorDurationSelections[requestId];
+  await syncHonorRollToCloud(cloudState);
+  state.manageMsg = "تم رفض الطلب وحذفه من قائمة الانتظار.";
+  render();
+}
+
+async function deleteApprovedHonorEntry(entryId) {
+  if (!isAdmin() || !entryId) return;
+  const ok = await openConfirmModal("هل تريد حذف هذا الاسم من لوحة الشرف؟", "حذف من لوحة الشرف", "حذف");
+  if (!ok) return;
+
+  let cloudState = normalizeHonorDocData(honorRollState);
+  try {
+    const snap = await getDoc(honorRollDocRef);
+    if (snap.exists()) cloudState = normalizeHonorDocData(snap.data());
+  } catch {}
+
+  cloudState.approved = getActiveApprovedHonorList(cloudState.approved).filter(item => item.id !== entryId);
+  await syncHonorRollToCloud(cloudState);
+  state.manageMsg = "تم حذف الاسم من لوحة الشرف بنجاح.";
+  render();
 }
 
 function ensureHonorRollListener() {
   if (honorRollUnsubscribe) return;
   honorRollUnsubscribe = onSnapshot(honorRollDocRef, (snap) => {
     if (!snap.exists()) return;
-    const items = Array.isArray(snap.data()?.items) ? snap.data().items : [];
-    honorRollList = items.slice(0, 100);
-    saveHonorRollCache(honorRollList);
-    if (state.view === "home" || state.view === "honor") {
+    saveHonorRollCache(snap.data());
+    if (state.view === "home" || state.view === "honor" || state.view === "manage") {
       render();
     }
   }, () => {});
@@ -1822,16 +1904,17 @@ function ensureHonorRollListener() {
 
 function renderHonorBanner() {
   if (honorBannerDismissedThisSession) return "";
-  if (!Array.isArray(honorRollList) || honorRollList.length === 0) return "";
-  const topThree = honorRollList.slice(0, 3);
+  const activeList = getActiveApprovedHonorList(honorRollState.approved);
+  if (!Array.isArray(activeList) || activeList.length === 0) return "";
+  const topThree = activeList.slice(0, 3);
 
   return `
     <div class="honor-banner" role="region" aria-label="القائمة الشرفية للمتفوقين">
       <button type="button" class="honor-banner-close" title="إغلاق" aria-label="إغلاق" onclick="dismissHonorBanner()">×</button>
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
-        <strong style="font-size:15px;">🏅 القائمة الشرفية للمتفوقين (الدرجة النهائية أو ناقص درجة / درجتين)</strong>
+        <strong style="font-size:15px;">🏅 القائمة الشرفية للمتفوقين</strong>
         <button type="button" class="btn-secondary" style="width:auto; padding:5px 12px; font-size:12px;" onclick="openHonorRollView()">
-          عرض القائمة الكاملة (${honorRollList.length})
+          عرض القائمة الكاملة (${activeList.length})
         </button>
       </div>
       <div style="display:flex; flex-direction:column; gap:5px; font-size:13px;">
@@ -1849,23 +1932,26 @@ function renderHonorBanner() {
 }
 
 function renderHonorRollPage() {
+  const activeList = getActiveApprovedHonorList(honorRollState.approved);
+  const adminActive = isAdmin();
+
   return `
     <div class="panel">
       <div class="panel-header">
         <div>
-          <h2>🏅 القائمة الشرفية للمتفوقين (${honorRollList.length})</h2>
+          <h2>🏅 القائمة الشرفية للمتفوقين (${activeList.length})</h2>
           <p style="font-size:13px; color:var(--muted); margin-top:4px;">
-            تُسجَّل تلقائيًا كل نتيجة يحصل فيها الطالب على الدرجة النهائية أو ينقص درجة أو درجتين فقط (الدرجة ≥ المجموع - 2).
+            تُعرض هنا الأسماء المعتمدة من الإدارة من أصحاب الدرجات المتميزة.
           </p>
         </div>
         <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع للرئيسية</button>
       </div>
 
-      ${honorRollList.length === 0 ? `
+      ${activeList.length === 0 ? `
         <div class="empty-msg">
-          لا توجد أسماء مسجلة في القائمة الشرفية حتى الآن. قفّل الامتحان أو انقص درجة أو درجتين لتكون من أوائل القائمة! 🌟
+          لا توجد أسماء معتمدة في القائمة الشرفية حاليًا.
         </div>
-      ` : honorRollList.map((item, idx) => `
+      ` : activeList.map((item, idx) => `
         <div class="history-item">
           <div>
             <div style="font-weight:800; color:var(--text-strong); font-size:15px;">
@@ -1873,14 +1959,27 @@ function renderHonorRollPage() {
               <span class="badge ${item.perfect ? "badge-live" : ""}" style="margin-right:6px;">
                 ${item.perfect ? "الدرجة النهائية ✓" : "متفوق"}
               </span>
+              ${adminActive ? `<span class="badge" style="margin-right:6px;">${escapeHTML(formatHonorDurationLabel(item))}</span>` : ""}
             </div>
             <div style="font-size:13px; color:var(--muted); margin-top:4px;">
               ${escapeHTML(item.subjectTitle)} — ${escapeHTML(item.examTitle)} • ${escapeHTML(item.achievedAt || "")}
             </div>
           </div>
-          <div style="text-align:left;">
-            <strong style="font-size:17px; color:var(--primary);">${item.score}/${item.total}</strong>
-            <div style="font-size:12px; color:var(--muted);">(${item.percent}%)</div>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div style="text-align:left;">
+              <strong style="font-size:17px; color:var(--primary);">${item.score}/${item.total}</strong>
+              <div style="font-size:12px; color:var(--muted);">(${item.percent}%)</div>
+            </div>
+            ${adminActive ? `
+              <button
+                type="button"
+                class="btn-danger-outline"
+                style="width:auto; padding:6px 12px; font-size:12px;"
+                onclick="deleteApprovedHonorEntry('${escapeHTML(item.id)}')"
+              >
+                حذف من اللوحة
+              </button>
+            ` : ""}
           </div>
         </div>
       `).join("")}
@@ -1893,6 +1992,7 @@ function getRecommendedPlanText() {
   const subjects = getSubjectsData(false, false);
   const mistakesMap = getUserMistakesMap();
   const totalMistakes = getTotalMistakesCount();
+  const activeHonor = getActiveApprovedHonorList(honorRollState.approved);
 
   const weakestSubj = subjects
     .map(s => ({ subj: s, errCount: Array.isArray(mistakesMap[s.id]) ? mistakesMap[s.id].length : 0 }))
@@ -1905,7 +2005,7 @@ function getRecommendedPlanText() {
     totalMistakes > 0 && weakestSubj && weakestSubj.errCount > 0
       ? `2️⃣ 15 دقيقة: ابدأ بمراجعة أخطائك في «${weakestSubj.subj.title}» (${weakestSubj.errCount} سؤال واقف).`
       : `2️⃣ 15 دقيقة: ابدأ بحل امتحان تدريبي في «${firstSubj ? firstSubj.title : "المادة المختارة"}» بدون ضغط وقت.`,
-    "3️⃣ 15 دقيقة: راجع الأسئلة التي أخطأت فيها واقرأ شرح كل سؤال في صفحة النتيجة لتثبيت الفكرة."
+    `3️⃣ 15 دقيقة: راجع الأسئلة التي أخطأت فيها واقرأ شرح كل سؤال في صفحة النتيجة لتثبيت الفكرة (${activeHonor.length} في لوحة الشرف).`
   ];
   return lines.join("\n");
 }
@@ -1962,6 +2062,7 @@ function buildAssistantReply(promptRaw) {
   const subjects = getSubjectsData(false, false);
   const totalQuestions = getAllQuestionsCount(subjects);
   const totalExams = getAllExamsCount(subjects);
+  const activeHonor = getActiveApprovedHonorList(honorRollState.approved);
 
   if (!norm) {
     return "اكتب سؤالك أو اختر أحد الأزرار السريعة (خطة مراجعة سريعة، نصيحة لأخطائي، نبذة عن مادة).";
@@ -1985,7 +2086,7 @@ function buildAssistantReply(promptRaw) {
     return getSubjectOverviewText(matchedSubj.title);
   }
   if (norm.includes("شرف") || norm.includes("متفوق")) {
-    return `🏅 القائمة الشرفية تسجّل تلقائيًا كل من يحقق (الدرجة ≥ المجموع - 2). يوجد حاليًا (${honorRollList.length}) سجلًا في القائمة الشرفية.`;
+    return `🏅 يوجد حاليًا (${activeHonor.length}) اسمًا معتمدًا في القائمة الشرفية، وتُرسل الدرجات المتميزة للإدارة للموافقة وتحديد مدة العرض.`;
   }
   if (norm.includes("كم سؤال") || norm.includes("عدد الاسئله") || norm.includes("المواد")) {
     return `📊 يوجد على المنصة (${subjects.length}) مواد و (${totalExams}) امتحانًا بإجمالي (${totalQuestions}) سؤالًا تدريبيًا.`;
@@ -2144,7 +2245,7 @@ function defaultCatalogData() {
     subjectOverrides: {},
     extraSubjects: [],
     extraExams: {},
-    customQuestions: JSON.parse(JSON.stringify(INITIAL_SEEDED_QUESTIONS)),
+    customQuestions: {},
     questionOverrides: {},
     slotCapacity: {},
     subjectVideos: {},
@@ -2190,13 +2291,6 @@ function mergeSeededQuestionsIntoCatalog(rawData) {
   merged.visitorLogs = Array.isArray(merged.visitorLogs) ? merged.visitorLogs : [];
   merged.suggestions = Array.isArray(merged.suggestions) ? merged.suggestions : [];
 
-  for (const [qKey, seedList] of Object.entries(INITIAL_SEEDED_QUESTIONS)) {
-    const currentList = Array.isArray(merged.customQuestions[qKey]) ? merged.customQuestions[qKey] : [];
-    const hasAnyQuestion = currentList.some(q => q && String(q.q || "").trim());
-    if (!hasAnyQuestion) {
-      merged.customQuestions[qKey] = [...seedList, ...currentList.slice(seedList.length)];
-    }
-  }
   return merged;
 }
 
@@ -2773,9 +2867,8 @@ async function initCloudCatalog() {
 
   try {
     const honorSnap = await getDoc(honorRollDocRef);
-    if (honorSnap.exists() && Array.isArray(honorSnap.data()?.items)) {
-      honorRollList = honorSnap.data().items.slice(0, 100);
-      saveHonorRollCache(honorRollList);
+    if (honorSnap.exists()) {
+      saveHonorRollCache(honorSnap.data());
     }
   } catch {}
 
@@ -2951,10 +3044,7 @@ function getSubjectsData(includeEmptySlots = false, includeUnpublishedMedia = nu
   const mergedBase = BASE_SUBJECTS.map(s => {
     const ov = overrides[s.id] || {};
     const extraEx = extraExamsMap[s.id] || [];
-    const baseExams = s.exams.map(be => ({
-      ...be,
-      title: (ov.pastPapersTitle && be.id.endsWith("__past_papers")) ? ov.pastPapersTitle : be.title
-    }));
+    const baseExams = Array.isArray(s.exams) ? s.exams : [];
     return {
       ...s,
       ...ov,
@@ -2966,9 +3056,7 @@ function getSubjectsData(includeEmptySlots = false, includeUnpublishedMedia = nu
 
   const mergedExtra = extraSubjects.map(s => {
     const ov = overrides[s.id] || {};
-    const exList = (Array.isArray(s.exams) && s.exams.length)
-      ? s.exams
-      : [{ id: `${s.id}__past_papers`, title: PAST_PAPERS_EXAM_TITLE, questions: [] }];
+    const exList = Array.isArray(s.exams) ? s.exams : [];
     return {
       ...s,
       ...ov,
@@ -2984,7 +3072,6 @@ function getSubjectsData(includeEmptySlots = false, includeUnpublishedMedia = nu
       const qKey = `${subj.id}::${ex.id}`;
       const rawCustom = Array.isArray(customQuestionsMap[qKey]) ? customQuestionsMap[qKey] : [];
       const capacity = Math.max(
-        MIN_QUESTION_SLOTS,
         Number(slotCapacityMap[qKey] || 0),
         rawCustom.length
       );
@@ -3147,13 +3234,14 @@ let state = {
   slotsExamId: "",
   manageMsg: "",
   collapseAnnouncement: false,
+  collapseHonorAdmin: false,
   collapseVideos: true,
   collapsePdfs: true,
   collapseVisitors: true,
   collapseSuggestions: true,
   collapseEditSubj: true,
   collapseAddSubj: true,
-  collapseAddExam: true,
+  collapseAddExam: false,
   collapseBackup: true,
   importTargetSubject: "",
   importTargetExam: "",
@@ -3828,10 +3916,10 @@ async function finishExam() {
 
   clearActiveExamDraft();
   saveResultRecord(record);
-  const addedToHonor = await recordHonorAchieverIfEligible(record);
+  const sentToHonorApproval = await submitHonorCandidateIfEligible(record);
   state.revealedNotes = {};
   state.showAllResultNotes = false;
-  state.lastResult = { ...record, details, isMistakesReview, addedToHonor };
+  state.lastResult = { ...record, details, isMistakesReview, sentToHonorApproval };
   state.view = "result";
   render();
 }
@@ -4079,7 +4167,6 @@ async function createNewSubject() {
   }
 
   const id = "subj_" + Date.now();
-  const pastExamId = `${id}__past_papers`;
   const next = JSON.parse(JSON.stringify(catalogData));
   if (!Array.isArray(next.extraSubjects)) next.extraSubjects = [];
   next.extraSubjects.push({
@@ -4087,13 +4174,7 @@ async function createNewSubject() {
     emoji,
     title,
     desc,
-    exams: [
-      {
-        id: pastExamId,
-        title: PAST_PAPERS_EXAM_TITLE,
-        questions: []
-      }
-    ]
+    exams: []
   });
 
   state.newSubjEmoji = emoji;
@@ -4101,7 +4182,7 @@ async function createNewSubject() {
   state.newSubjDesc = "";
   state.editSubjectId = id;
   state.manageSubjectFilter = id;
-  state.slotsExamId = pastExamId;
+  state.slotsExamId = "";
   state.editTitle = title;
   state.editEmoji = emoji;
   state.editDesc = desc;
@@ -4110,7 +4191,7 @@ async function createNewSubject() {
 
   await persistCatalog(next);
   const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
-  state.manageMsg = `تمت إضافة مادة «${title}» (${syncText}) وبداخلها امتحان «${PAST_PAPERS_EXAM_TITLE}».`;
+  state.manageMsg = `تمت إضافة مادة «${title}» (${syncText}) وهي فارغة من الامتحانات حتى تضيف امتحاناتها بيدك.`;
   render();
 }
 
@@ -4156,12 +4237,7 @@ async function createNewExamInSubject() {
 }
 
 async function deleteExamFromSubject(subjectId, examId, examTitle = "") {
-  if (!isAdmin()) return;
-  if (!subjectId || !examId || String(examId).endsWith("__past_papers")) {
-    state.manageMsg = "لا يمكن حذف الامتحان الأساسي الافتراضي («اختبارات سنين سابقة»).";
-    render();
-    return;
-  }
+  if (!isAdmin() || !subjectId || !examId) return;
 
   const confirmLabel = examTitle ? `«${examTitle}»` : "هذا الامتحان";
   const ok = await openConfirmModal(
@@ -4172,6 +4248,16 @@ async function deleteExamFromSubject(subjectId, examId, examTitle = "") {
   if (!ok) return;
 
   const next = JSON.parse(JSON.stringify(catalogData));
+
+  if (Array.isArray(next.extraSubjects)) {
+    next.extraSubjects = next.extraSubjects.map(s => {
+      if (s.id === subjectId && Array.isArray(s.exams)) {
+        return { ...s, exams: s.exams.filter(ex => ex.id !== examId) };
+      }
+      return s;
+    });
+  }
+
   if (next.extraExams && Array.isArray(next.extraExams[subjectId])) {
     next.extraExams[subjectId] = next.extraExams[subjectId].filter(ex => ex.id !== examId);
     if (next.extraExams[subjectId].length === 0) {
@@ -4263,19 +4349,13 @@ function handleImportData(input) {
 function getExamsForSubjectFromCatalog(nextCatalog, subjectId) {
   const baseSubj = BASE_SUBJECTS.find(s => s.id === subjectId);
   const extraSubj = (nextCatalog.extraSubjects || []).find(s => s.id === subjectId);
-  const ov = (nextCatalog.subjectOverrides && nextCatalog.subjectOverrides[subjectId]) || {};
   const extraEx = (nextCatalog.extraExams && nextCatalog.extraExams[subjectId]) || [];
 
   let baseList = [];
   if (baseSubj) {
-    baseList = baseSubj.exams.map(be => ({
-      ...be,
-      title: (ov.pastPapersTitle && be.id.endsWith("__past_papers")) ? ov.pastPapersTitle : be.title
-    }));
+    baseList = Array.isArray(baseSubj.exams) ? baseSubj.exams : [];
   } else if (extraSubj) {
-    baseList = (Array.isArray(extraSubj.exams) && extraSubj.exams.length)
-      ? extraSubj.exams
-      : [{ id: `${subjectId}__past_papers`, title: PAST_PAPERS_EXAM_TITLE, questions: [] }];
+    baseList = Array.isArray(extraSubj.exams) ? extraSubj.exams : [];
   }
   return [...baseList, ...extraEx];
 }
@@ -4384,7 +4464,7 @@ async function importQuickExamCode() {
 
   const { subj, examId } = resolveTargetSubjectAndExam();
   if (!subj || !examId) {
-    state.statusMsg = "اختر المادة والامتحان أولاً.";
+    state.statusMsg = "أضف امتحانًا داخل المادة أولاً أو اختر امتحانًا موجودًا.";
     render();
     return;
   }
@@ -4841,7 +4921,7 @@ async function saveDraftToSubject(draftIdx) {
 
   const { subj, examId } = resolveTargetSubjectAndExam();
   if (!subj || !examId) {
-    state.statusMsg = "اختر المادة والامتحان أولاً.";
+    state.statusMsg = "أضف امتحانًا داخل المادة أولاً أو اختر امتحانًا موجودًا.";
     render();
     return;
   }
@@ -4877,7 +4957,7 @@ async function saveAllDraftsToSubject() {
 
   const { subj, examId } = resolveTargetSubjectAndExam();
   if (!subj || !examId) {
-    state.statusMsg = "اختر المادة والامتحان أولاً.";
+    state.statusMsg = "أضف امتحانًا داخل المادة أولاً أو اختر امتحانًا موجودًا.";
     render();
     return;
   }
@@ -4946,7 +5026,7 @@ async function addManualQuestionFromForm() {
 
   const { subj, examId } = resolveTargetSubjectAndExam();
   if (!subj || !examId) {
-    state.statusMsg = "اختر المادة والامتحان أولاً.";
+    state.statusMsg = "أضف امتحانًا داخل المادة أولاً أو اختر امتحانًا موجودًا.";
     render();
     return;
   }
@@ -5081,6 +5161,8 @@ function renderHome() {
   const questionsCount = getAllQuestionsCount(subjects);
   const suggestionsCount = adminActive ? (catalogData.suggestions || []).length : 0;
   const visitorsCount = adminActive ? (catalogData.visitorLogs || []).length : 0;
+  const pendingHonorCount = adminActive ? pendingHonorRequests.length : 0;
+  const activeHonorCount = getActiveApprovedHonorList(honorRollState.approved).length;
   const mistakesMap = getUserMistakesMap();
   const totalMistakes = getTotalMistakesCount();
 
@@ -5096,10 +5178,10 @@ function renderHome() {
       </p>
     </section>
 
-    ${adminActive && (suggestionsCount > 0 || visitorsCount > 0) ? `
+    ${adminActive && (suggestionsCount > 0 || visitorsCount > 0 || pendingHonorCount > 0) ? `
       <div class="status-box" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
         <span>
-          سجل الداخلين: <strong>${visitorsCount}</strong> • صندوق الاقتراحات: <strong>${suggestionsCount}</strong>
+          طلبات لوحة الشرف: <strong>${pendingHonorCount}</strong> • سجل الداخلين: <strong>${visitorsCount}</strong> • صندوق الاقتراحات: <strong>${suggestionsCount}</strong>
         </span>
         <button type="button" style="width:auto; padding:7px 14px; font-size:13px;" onclick="openManage()">فتح الإدارة</button>
       </div>
@@ -5158,8 +5240,8 @@ function renderHome() {
     <section class="grid">
       <div class="card">
         <div class="emoji">🏅</div>
-        <h3>القائمة الشرفية (${honorRollList.length})</h3>
-        <p>أسماء المتفوقين الذين حققوا الدرجة النهائية أو نقصوا درجة أو درجتين.</p>
+        <h3>القائمة الشرفية (${activeHonorCount})</h3>
+        <p>أسماء المتفوقين المعتمدة من الإدارة في لوحة الشرف.</p>
         <button onclick="openHonorRollView()">عرض القائمة الشرفية</button>
       </div>
 
@@ -5167,7 +5249,7 @@ function renderHome() {
         <div class="card">
           <div class="emoji">🛠️</div>
           <h3>إدارة المنصة والفيديوهات وملفات PDF</h3>
-          <p>إضافة وحذف الامتحانات، إضافة ورفع الفيديوهات وملفات PDF للمستخدمين، متابعة الداخلين والاقتراحات.</p>
+          <p>إضافة وحذف الامتحانات، اعتماد لوحة الشرف، رفع الفيديوهات وملفات PDF، متابعة الداخلين والاقتراحات.</p>
           <button onclick="openManage()">فتح الإدارة</button>
         </div>
 
@@ -5542,7 +5624,7 @@ function renderSubjectPage() {
       <h3 style="margin-bottom:14px; color:var(--sub-heading);">اختر الامتحان:</h3>
 
       ${subj.exams.length === 0
-        ? `<div class="empty-msg">لا توجد امتحانات داخل هذه المادة بعد.</div>`
+        ? `<div class="empty-msg">لا توجد امتحانات داخل هذه المادة حاليًا.</div>`
         : subj.exams.map((ex, i) => `
             <div class="exam-list-item">
               <div>
@@ -5587,6 +5669,9 @@ function renderManage() {
   if (pdfSubj && state.pdfSubjectId !== pdfSubj.id) state.pdfSubjectId = pdfSubj.id;
   const pdfSubjList = pdfSubj && Array.isArray(pdfSubj.studyPdfs) ? pdfSubj.studyPdfs : [];
 
+  const activeHonor = getActiveApprovedHonorList(honorRollState.approved);
+  const pendingHonor = Array.isArray(pendingHonorRequests) ? pendingHonorRequests : [];
+
   const visitorLogs = Array.isArray(catalogData.visitorLogs) ? catalogData.visitorLogs : [];
   const suggestionsList = Array.isArray(catalogData.suggestions) ? catalogData.suggestions : [];
 
@@ -5604,6 +5689,151 @@ function renderManage() {
       </div>
 
       ${state.manageMsg ? `<div class="status-box">${escapeHTML(state.manageMsg)}</div>` : ""}
+
+      <div class="draft-card" style="border-color:#f59e0b;">
+        ${renderCollapseHeader(`🏅 إدارة لوحة الشرف (طلبات الموافقة: ${pendingHonor.length} • المنشور: ${activeHonor.length})`, state.collapseHonorAdmin, "collapseHonorAdmin")}
+        ${!state.collapseHonorAdmin ? `
+          <div style="margin-top:12px;">
+            <p style="font-size:13px; color:var(--muted); margin-bottom:12px; line-height:1.7;">
+              الطلاب الذين يحققون درجة مؤهلة تصل أسماؤهم هنا أولاً؛ حدد مدة العرض ثم اضغط <strong>«موافقة وإضافة»</strong> أو <strong>«رفض»</strong>، ويمكنك حذف أي اسم من اللوحة المنشورة في أي وقت.
+            </p>
+
+            <div style="font-size:13.5px; font-weight:800; color:var(--sub-heading); margin-bottom:8px;">
+              طلبات بانتظار موافقتك (${pendingHonor.length}):
+            </div>
+            ${pendingHonor.length === 0 ? `
+              <div class="empty-msg" style="padding:10px;">لا توجد طلبات جديدة بانتظار الموافقة حاليًا.</div>
+            ` : pendingHonor.map(req => {
+              const chosenDur = String(honorDurationSelections[req.id] ?? "0");
+              return `
+                <div class="exam-list-item">
+                  <div style="flex:1; min-width:220px;">
+                    <div style="font-weight:800; font-size:15px; color:var(--text-strong);">
+                      ${escapeHTML(req.studentName)}
+                      <span class="badge ${req.perfect ? "badge-live" : ""}" style="margin-right:6px;">
+                        ${req.score}/${req.total} (${req.percent}%)
+                      </span>
+                    </div>
+                    <div style="font-size:12.5px; color:var(--muted); margin-top:3px;">
+                      ${escapeHTML(req.subjectTitle)} — ${escapeHTML(req.examTitle)} • ${escapeHTML(req.submittedAt || "")}
+                    </div>
+                  </div>
+                  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <select
+                      id="honorDuration_${escapeHTML(req.id)}"
+                      style="width:auto; padding:7px 10px; font-size:12.5px;"
+                      onchange="honorDurationSelections['${escapeHTML(req.id)}'] = this.value;"
+                    >
+                      <option value="86400000" ${chosenDur === "86400000" ? "selected" : ""}>مدة العرض: يوم واحد</option>
+                      <option value="259200000" ${chosenDur === "259200000" ? "selected" : ""}>مدة العرض: 3 أيام</option>
+                      <option value="604800000" ${chosenDur === "604800000" ? "selected" : ""}>مدة العرض: أسبوع</option>
+                      <option value="2592000000" ${chosenDur === "2592000000" ? "selected" : ""}>مدة العرض: شهر</option>
+                      <option value="0" ${chosenDur === "0" ? "selected" : ""}>مدة العرض: دائم</option>
+                    </select>
+                    <button
+                      type="button"
+                      class="btn-success"
+                      style="width:auto; padding:7px 14px; font-size:12.5px;"
+                      onclick="approveHonorRequest('${escapeHTML(req.id)}')"
+                    >
+                      موافقة وإضافة
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-danger-outline"
+                      style="width:auto; padding:7px 12px; font-size:12.5px;"
+                      onclick="rejectHonorRequest('${escapeHTML(req.id)}')"
+                    >
+                      رفض
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+
+            <div style="margin-top:16px; padding-top:12px; border-top:1px solid var(--border);">
+              <div style="font-size:13.5px; font-weight:800; color:var(--sub-heading); margin-bottom:8px;">
+                الأسماء المعروضة حاليًا في لوحة الشرف (${activeHonor.length}):
+              </div>
+              ${activeHonor.length === 0 ? `
+                <div class="empty-msg" style="padding:10px;">لا توجد أسماء معروضة حاليًا.</div>
+              ` : activeHonor.map(item => `
+                <div class="slot-row">
+                  <div>
+                    <strong>${escapeHTML(item.studentName)}</strong>
+                    <span class="badge" style="margin-right:6px;">${item.score}/${item.total}</span>
+                    <span class="badge badge-live" style="margin-right:6px;">${escapeHTML(formatHonorDurationLabel(item))}</span>
+                    <div style="font-size:12px; color:var(--muted); margin-top:2px;">
+                      ${escapeHTML(item.subjectTitle)} — ${escapeHTML(item.examTitle)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn-danger-outline"
+                    style="width:auto; padding:6px 12px; font-size:12px;"
+                    onclick="deleteApprovedHonorEntry('${escapeHTML(item.id)}')"
+                  >
+                    حذف الاسم
+                  </button>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        ` : ""}
+      </div>
+
+      <div class="draft-card" style="border-color:#93c5fd;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+          <h3 style="margin-bottom:0; color:var(--sub-heading);">📝 إضافة وحذف الامتحانات داخل مادة</h3>
+          ${filterSubj ? `<span class="badge">${filterSubj.exams.length} امتحان في ${escapeHTML(filterSubj.title)}</span>` : ""}
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label>المادة</label>
+            <select id="newExamSubjectSelect" style="width:100%;" onchange="state.newExamSubjectId = this.value; state.manageSubjectFilter = this.value; render();">
+              ${subjects.map(s => `
+                <option value="${escapeHTML(s.id)}" ${filterSubj && filterSubj.id === s.id ? "selected" : ""}>${escapeHTML(s.emoji)} ${escapeHTML(s.title)} (${s.exams.length} امتحان)</option>
+              `).join("")}
+            </select>
+          </div>
+          <div class="field">
+            <label>اسم الامتحان الجديد (اختياري عند الحذف فقط)</label>
+            <input id="newExamTitleInput" type="text" placeholder="اكتب اسم الامتحان بيدك..." value="${escapeHTML(state.newExamTitle)}" oninput="state.newExamTitle = this.value;" onkeydown="if(event.key==='Enter'){ event.preventDefault(); createNewExamInSubject(); }">
+          </div>
+        </div>
+        <button type="button" class="btn-success" onclick="createNewExamInSubject()">+ إضافة الامتحان للمادة</button>
+
+        ${filterSubj ? `
+          <div style="margin-top:16px; padding-top:12px; border-top:1px solid var(--border);">
+            <div style="font-size:13.5px; font-weight:800; color:var(--sub-heading); margin-bottom:10px;">
+              الامتحانات الموجودة في مادة «${escapeHTML(filterSubj.title)}» (${filterSubj.exams.length}):
+            </div>
+            ${filterSubj.exams.length === 0
+              ? `<div class="empty-msg" style="padding:12px;">لا توجد امتحانات داخل هذه المادة حاليًا (المادة فارغة من الامتحانات).</div>`
+              : filterSubj.exams.map((ex, idx) => {
+                  const exFilledCount = ex.questions.filter(q => !q.__isEmptySlot).length;
+                  return `
+                    <div class="slot-row">
+                      <div>
+                        <strong>${idx + 1}. ${escapeHTML(ex.title)}</strong>
+                        <span class="badge" style="margin-right:6px;">${exFilledCount} سؤال</span>
+                      </div>
+                      <button
+                        type="button"
+                        class="btn-danger-outline"
+                        style="width:auto; padding:7px 14px; font-size:12.5px;"
+                        onclick="deleteExamFromSubject('${escapeHTML(filterSubj.id)}', '${escapeHTML(ex.id)}', '${escapeHTML(ex.title)}')"
+                      >
+                        حذف الامتحان
+                      </button>
+                    </div>
+                  `;
+                }).join("")
+            }
+          </div>
+        ` : ""}
+      </div>
 
       <div class="draft-card">
         ${renderCollapseHeader("💬 رسالة تظهر أعلى المنصة", state.collapseAnnouncement, "collapseAnnouncement")}
@@ -5873,60 +6103,6 @@ function renderManage() {
       </div>
 
       <div class="draft-card">
-        ${renderCollapseHeader("📝 إضافة وحذف الامتحانات داخل مادة", state.collapseAddExam, "collapseAddExam")}
-        ${!state.collapseAddExam ? `
-          <div style="margin-top:12px;">
-            <div class="form-grid">
-              <div class="field">
-                <label>المادة</label>
-                <select id="newExamSubjectSelect" style="width:100%;" onchange="state.newExamSubjectId = this.value; state.manageSubjectFilter = this.value; render();">
-                  ${subjects.map(s => `
-                    <option value="${escapeHTML(s.id)}" ${state.newExamSubjectId === s.id ? "selected" : ""}>${escapeHTML(s.title)}</option>
-                  `).join("")}
-                </select>
-              </div>
-              <div class="field">
-                <label>اسم الامتحان الجديد</label>
-                <input id="newExamTitleInput" type="text" placeholder="مثال: امتحان الميدترم" value="${escapeHTML(state.newExamTitle)}" oninput="state.newExamTitle = this.value;" onkeydown="if(event.key==='Enter'){ event.preventDefault(); createNewExamInSubject(); }">
-              </div>
-            </div>
-            <button type="button" class="btn-success" onclick="createNewExamInSubject()">إضافة الامتحان للمادة</button>
-
-            ${filterSubj && filterSubj.exams.length > 0 ? `
-              <div style="margin-top:14px;">
-                <div style="font-size:13px; font-weight:700; color:var(--sub-heading); margin-bottom:8px;">
-                  امتحانات مادة «${escapeHTML(filterSubj.title)}» (${filterSubj.exams.length}):
-                </div>
-                ${filterSubj.exams.map(ex => {
-                  const isBasePastPapers = String(ex.id).endsWith("__past_papers");
-                  const exFilledCount = ex.questions.filter(q => !q.__isEmptySlot).length;
-                  return `
-                    <div class="slot-row">
-                      <div>
-                        <strong>${escapeHTML(ex.title)}</strong>
-                        <span class="badge" style="margin-right:6px;">${exFilledCount} سؤال</span>
-                        ${isBasePastPapers ? `<span style="font-size:12px; color:var(--muted); margin-right:6px;">(أساسي)</span>` : ""}
-                      </div>
-                      ${!isBasePastPapers ? `
-                        <button
-                          type="button"
-                          class="btn-danger-outline"
-                          style="width:auto; padding:6px 12px; font-size:12px;"
-                          onclick="deleteExamFromSubject('${escapeHTML(filterSubj.id)}', '${escapeHTML(ex.id)}', '${escapeHTML(ex.title)}')"
-                        >
-                          حذف الامتحان
-                        </button>
-                      ` : ""}
-                    </div>
-                  `;
-                }).join("")}
-              </div>
-            ` : ""}
-          </div>
-        ` : ""}
-      </div>
-
-      <div class="draft-card">
         ${renderCollapseHeader("💾 نسخة احتياطية واستيراد بيانات (JSON)", state.collapseBackup, "collapseBackup")}
         ${!state.collapseBackup ? `
           <div style="margin-top:12px;">
@@ -6007,172 +6183,187 @@ function renderImport() {
         <div class="field">
           <label>الامتحان الأساسي (يُنشأ جزء 2، 3 تلقائيًا بعد كل 50 سؤال):</label>
           <select id="importTargetExamSelect" style="width:100%;" onchange="state.importTargetExam = this.value;">
-            ${examsInSubj.map(ex => {
-              const filledCount = ex.questions.filter(q => !q.__isEmptySlot).length;
-              return `<option value="${escapeHTML(ex.id)}" ${state.importTargetExam === ex.id ? "selected" : ""}>${escapeHTML(ex.title)} (${filledCount} / ${MAX_QUESTIONS_PER_EXAM} سؤال)</option>`;
-            }).join("")}
+            ${examsInSubj.length === 0
+              ? `<option value="">لا يوجد امتحان بعد — أضف امتحانًا من الإدارة أولاً</option>`
+              : examsInSubj.map(e => {
+                  const filled = e.questions.filter(q => !q.__isEmptySlot).length;
+                  return `<option value="${escapeHTML(e.id)}" ${state.importTargetExam === e.id ? "selected" : ""}>${escapeHTML(e.title)} (${filled}/${MAX_QUESTIONS_PER_EXAM})</option>`;
+                }).join("")
+            }
           </select>
         </div>
       </div>
 
-      <div class="draft-card" style="border-color:#93c5fd; background:var(--primary-soft);">
-        <div style="font-weight:800; color:var(--primary-text); margin-bottom:6px;">⚡ استيراد شفرة امتحان جاهزة بضغطة واحدة</div>
-        <div style="font-size:12.5px; color:var(--muted); margin-bottom:10px; line-height:1.6;">
-          الصق الشفرة هنا؛ لو عدد الأسئلة أكثر من 50، المنصة هتقسمهم تلقائي على أجزاء (جزء 2، جزء 3...) بنفس الاسم.
+      <div class="draft-card" style="border-color:#93c5fd;">
+        <h3 style="margin-bottom:8px; color:var(--sub-heading);">⚡ استيراد سريع بشفرة امتحان جاهزة</h3>
+        <p style="font-size:13px; color:var(--muted); margin-bottom:10px; line-height:1.7;">
+          لو معاك شفرة امتحان جاهزة، الصقها هنا واضغط «اعتماد الشفرة» وسيتم توزيع الأسئلة تلقائيًا (بحد أقصى 50 سؤال لكل امتحان).
+        </p>
+        <div class="field">
+          <textarea id="quickExamCodeArea" rows="5" placeholder='الصق الشفرة هنا...' oninput="state.quickCodeText = this.value;">${escapeHTML(state.quickCodeText)}</textarea>
         </div>
-        <div class="field" style="margin-bottom:10px;">
-          <textarea
-            id="quickExamCodeArea"
-            style="min-height:95px; direction:ltr; text-align:left; font-family:monospace; font-size:12px;"
-            placeholder='[{"type":"mcq","q":"...","options":["...","..."],"answer":0}]'
-            oninput="state.quickCodeText = this.value;"
-          >${escapeHTML(state.quickCodeText)}</textarea>
-        </div>
-        <button type="button" class="btn-success" onclick="importQuickExamCode()">استيراد الشفرة وتوزيعها الآن</button>
+        <button type="button" class="btn-success" onclick="importQuickExamCode()">⚡ اعتماد الشفرة وإضافة الأسئلة</button>
       </div>
-
-      <hr style="margin:20px 0; border:none; border-top:1px solid var(--border);">
 
       <div class="form-grid">
         <div class="upload-box">
-          <div style="font-size:26px; margin-bottom:6px;">📕</div>
-          <div style="font-weight:700; margin-bottom:8px;">ملف PDF</div>
-          <input type="file" accept="application/pdf" ${state.isExtracting ? "disabled" : ""} onchange="handlePdfUpload(this)">
+          <div style="font-weight:700; margin-bottom:6px; color:var(--heading);">رفع ملف PDF</div>
+          <div style="font-size:12px; color:var(--muted); margin-bottom:10px;">يستخرج النص تلقائيًا ويضبط اتجاه العربية</div>
+          <input type="file" accept="application/pdf,.pdf" ${state.isExtracting ? "disabled" : ""} onchange="handlePdfUpload(this)">
         </div>
 
         <div class="upload-box">
-          <div style="font-size:26px; margin-bottom:6px;">🖼️</div>
-          <div style="font-weight:700; margin-bottom:8px;">صور (OCR)</div>
+          <div style="font-weight:700; margin-bottom:6px; color:var(--heading);">رفع صور (OCR)</div>
+          <div style="font-size:12px; color:var(--muted); margin-bottom:10px;">يدعم العربية والإنجليزية لاختيار صورة أو عدة صور</div>
           <input type="file" accept="image/*" multiple ${state.isExtracting ? "disabled" : ""} onchange="handleImagesUpload(this)">
         </div>
       </div>
 
       <div class="field">
-        <label>مربع الأسئلة — ضع خطًا أفقيًا (---) بين كل سؤال والتاني واكتب الإجابة بصيغة: الإجابة : أ / ب / ج مع الاختيار الصحيح:</label>
-        <textarea
-          style="min-height:190px;"
-          placeholder="مثال:&#10;ما هو تعريف الانتباه؟&#10;أ- تركيز الشعور على مثير معين&#10;ب- نسيان المعلومات&#10;ج- النوم العميق&#10;الإجابة : أ تركيز الشعور على مثير معين&#10;---&#10;الذاكرة قصيرة المدى محدودة السعة.&#10;الإجابة : أ صح"
-          oninput="state.extractedText = this.value;"
-        >${escapeHTML(state.extractedText)}</textarea>
+        <label>نص الأسئلة (ضع خطًا أفقيًا --- بين كل سؤال والتاني، واكتب الإجابة في سطر مستقل مثل: الإجابة: أ):</label>
+        <textarea placeholder="مثال:
+ما الهدف الرئيسي من تعديل السلوك؟
+أ - فهم السلوك فقط
+ب - تعديل السلوك الظاهر القابل للقياس
+ج - حفظ المصطلحات
+د - تجاهل البيئة
+الإجابة: ب
+---
+صح أم خطأ: التعزيز المستمر أسرع في بناء السلوك الجديد.
+الإجابة: صح" oninput="state.extractedText = this.value;">${escapeHTML(state.extractedText)}</textarea>
       </div>
 
-      <div class="nav-actions" style="margin-top:10px; margin-bottom:22px;">
-        <button class="btn-secondary" ${state.isExtracting ? "disabled" : ""} onclick="autoParseDrafts()">
-          تقسيم الأسئلة وتوزيعها على الخانات
-        </button>
+      <div class="nav-actions" style="margin-top:0; margin-bottom:18px;">
+        <button ${state.isExtracting ? "disabled" : ""} onclick="autoParseDrafts()">تقسيم النص إلى أسئلة للمراجعة</button>
+        <button class="btn-secondary" onclick="state.extractedText = ''; state.drafts = []; state.selectedDraftIndices = []; render();">مسح النص</button>
       </div>
 
       ${state.drafts.length > 0 ? `
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
-          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-            <h3 style="color:var(--sub-heading);">المسودات الجاهزة (${state.drafts.length}):</h3>
-            <label style="display:flex; align-items:center; gap:6px; font-size:13px; font-weight:700; cursor:pointer;">
-              <input
-                type="checkbox"
-                ${state.drafts.length > 0 && state.selectedDraftIndices.length === state.drafts.length ? "checked" : ""}
-                onchange="toggleSelectAllDrafts(this.checked)"
-              >
-              <span>تحديد الكل</span>
-            </label>
-          </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            ${state.selectedDraftIndices.length > 0 ? `
-              <button type="button" class="btn-danger-outline" style="width:auto; padding:9px 14px;" onclick="deleteSelectedDrafts()">
-                حذف المحددين (${state.selectedDraftIndices.length})
-              </button>
-            ` : ""}
-            <button class="btn-success" style="width:auto; padding:9px 16px;" onclick="saveAllDraftsToSubject()">
-              حفظ كل الأسئلة (50 لكل امتحان) دفعة واحدة
-            </button>
-          </div>
-        </div>
-        ${state.drafts.map((d, idx) => `
-          <div class="draft-card">
-            <div style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-              <div style="display:flex; align-items:center; gap:8px;">
+        <div style="margin-bottom:20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <h3 style="color:var(--sub-heading);">الأسئلة المستخرجة (${state.drafts.length}) — راجعها واحفظها:</h3>
+              <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:700; cursor:pointer;">
                 <input
                   type="checkbox"
-                  style="width:17px; height:17px; cursor:pointer;"
-                  ${state.selectedDraftIndices.includes(idx) ? "checked" : ""}
-                  onchange="toggleDraftSelection(${idx}, this.checked)"
+                  ${state.drafts.length > 0 && state.selectedDraftIndices.length === state.drafts.length ? "checked" : ""}
+                  onchange="toggleSelectAllDrafts(this.checked)"
                 >
-                <span class="badge">سؤال ${idx + 1}</span>
-              </div>
-              <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button type="button" class="btn-secondary" style="width:auto; padding:5px 10px; font-size:12px;" onclick="toggleDraftType(${idx})">
-                  ${d.type === "tf" ? "تحويل لاختياري" : "تحويل لصح/خطأ"}
+                <span>تحديد الكل (${state.selectedDraftIndices.length})</span>
+              </label>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              ${state.selectedDraftIndices.length > 0 ? `
+                <button type="button" class="btn-danger-outline" style="width:auto; padding:8px 14px; font-size:13px;" onclick="deleteSelectedDrafts()">
+                  حذف المحدد (${state.selectedDraftIndices.length})
                 </button>
-                ${d.type === "mcq" ? `
-                  <button type="button" class="btn-secondary" style="width:auto; padding:5px 10px; font-size:12px;" onclick="addDraftOption(${idx})">+ اختيار</button>
-                ` : ""}
-                <button type="button" class="btn-danger-outline" style="width:auto; padding:5px 10px; font-size:12px;" onclick="deleteSingleDraft(${idx}); render();">حذف</button>
-              </div>
+              ` : ""}
+              <button type="button" class="btn-success" style="width:auto; padding:8px 16px; font-size:13px;" onclick="saveAllDraftsToSubject()">حفظ كل الأسئلة (${state.drafts.length})</button>
             </div>
-            <div class="field">
-              <label>نص السؤال:</label>
-              <input type="text" value="${escapeHTML(d.q)}" oninput="state.drafts[${idx}].q = this.value;">
-            </div>
-            ${d.type === "mcq" ? `
-              <div class="form-grid">
-                ${d.options.map((opt, oIdx) => `
-                  <div class="field">
-                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
-                      <label style="margin-bottom:0;">اختيار ${oIdx + 1}</label>
-                      ${d.options.length > 2 ? `
-                        <button type="button" class="btn-danger-outline" style="width:auto; padding:2px 7px; font-size:11px;" onclick="removeDraftOption(${idx}, ${oIdx})">حذف</button>
-                      ` : ""}
-                    </div>
-                    <input type="text" value="${escapeHTML(opt)}" oninput="state.drafts[${idx}].options[${oIdx}] = this.value;">
-                  </div>
-                `).join("")}
-              </div>
-            ` : ""}
-            <div class="form-grid">
-              <div class="field">
-                <label>الإجابة الصحيحة:</label>
-                <select style="width:100%;" onchange="state.drafts[${idx}].answer = Number(this.value);">
-                  ${d.options.map((opt, oIdx) => `
-                    <option value="${oIdx}" ${Number(d.answer) === oIdx ? "selected" : ""}>${escapeHTML(opt)}</option>
-                  `).join("")}
-                </select>
-              </div>
-              <div class="field">
-                <label>ملاحظة / شرح:</label>
-                <input type="text" value="${escapeHTML(d.note || "")}" oninput="state.drafts[${idx}].note = this.value;">
-              </div>
-            </div>
-            <button class="btn-success" onclick="saveDraftToSubject(${idx})">حفظ في خانة بالامتحان</button>
           </div>
-        `).join("")}
+
+          ${state.drafts.map((d, idx) => {
+            const isChecked = state.selectedDraftIndices.includes(idx);
+            return `
+              <div class="draft-card">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <input
+                      type="checkbox"
+                      style="width:17px; height:17px; cursor:pointer;"
+                      ${isChecked ? "checked" : ""}
+                      onchange="toggleDraftSelection(${idx}, this.checked)"
+                    >
+                    <span class="badge">سؤال ${idx + 1} (${d.type === "tf" ? "صح / خطأ" : "اختيار من متعدد"})</span>
+                  </div>
+                  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="btn-secondary" style="width:auto; padding:5px 10px; font-size:12px;" onclick="toggleDraftType(${idx})">
+                      تبديل النوع (${d.type === "tf" ? "اختياري" : "صح/خطأ"})
+                    </button>
+                    <button type="button" class="btn-success" style="width:auto; padding:5px 12px; font-size:12px;" onclick="saveDraftToSubject(${idx})">حفظ السؤال</button>
+                    <button type="button" class="btn-danger-outline" style="width:auto; padding:5px 10px; font-size:12px;" onclick="deleteSingleDraft(${idx}); render();">حذف</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label>نص السؤال:</label>
+                  <input type="text" value="${escapeHTML(d.q)}" oninput="state.drafts[${idx}].q = this.value;">
+                </div>
+
+                ${d.type === "tf" ? `
+                  <div class="field">
+                    <label>الإجابة الصحيحة:</label>
+                    <select style="width:100%;" onchange="state.drafts[${idx}].answer = Number(this.value);">
+                      <option value="0" ${d.answer === 0 ? "selected" : ""}>صح</option>
+                      <option value="1" ${d.answer === 1 ? "selected" : ""}>خطأ</option>
+                    </select>
+                  </div>
+                ` : `
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+                    <span style="font-size:12.5px; font-weight:700; color:var(--sub-heading);">الاختيارات (${d.options.length}):</span>
+                    ${d.options.length < 6 ? `
+                      <button type="button" class="btn-secondary" style="width:auto; padding:4px 10px; font-size:12px;" onclick="addDraftOption(${idx})">+ إضافة اختيار</button>
+                    ` : ""}
+                  </div>
+                  <div class="form-grid">
+                    ${d.options.map((opt, oIdx) => `
+                      <div class="field">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                          <label style="margin-bottom:4px;">الاختيار ${oIdx + 1}</label>
+                          ${d.options.length > 2 ? `
+                            <button type="button" class="btn-danger-outline" style="width:auto; padding:2px 8px; font-size:11px;" onclick="removeDraftOption(${idx}, ${oIdx})">حذف</button>
+                          ` : ""}
+                        </div>
+                        <input type="text" value="${escapeHTML(opt)}" oninput="state.drafts[${idx}].options[${oIdx}] = this.value;">
+                      </div>
+                    `).join("")}
+                  </div>
+                  <div class="field">
+                    <label>الإجابة الصحيحة:</label>
+                    <select style="width:100%;" onchange="state.drafts[${idx}].answer = Number(this.value);">
+                      ${d.options.map((opt, oIdx) => `
+                        <option value="${oIdx}" ${d.answer === oIdx ? "selected" : ""}>الاختيار ${oIdx + 1}: ${escapeHTML(opt)}</option>
+                      `).join("")}
+                    </select>
+                  </div>
+                `}
+
+                <div class="field">
+                  <label>شرح مختصر للإجابة (اختياري):</label>
+                  <input type="text" value="${escapeHTML(d.note || "")}" oninput="state.drafts[${idx}].note = this.value;">
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
       ` : ""}
 
-      <hr style="margin:22px 0; border:none; border-top:1px solid var(--border);">
+      <div class="draft-card">
+        <h3 style="margin-bottom:12px; color:var(--sub-heading);">إضافة سؤال يدويًا</h3>
+        <div class="field">
+          <label>نوع السؤال:</label>
+          <select id="manualImportTypeSelect" style="width:100%;" onchange="changeManualImportType(this.value);">
+            <option value="mcq" ${state.importType === "mcq" ? "selected" : ""}>اختيار من متعدد</option>
+            <option value="tf" ${state.importType === "tf" ? "selected" : ""}>صح أو خطأ</option>
+          </select>
+        </div>
 
-      <h3 style="margin-bottom:12px; color:var(--sub-heading);">أو أضف سؤالاً يدويًا مباشرة:</h3>
+        <div class="field">
+          <label>نص السؤال:</label>
+          <input id="manualQTextInput" type="text" placeholder="اكتب نص السؤال..." value="${escapeHTML(state.qText)}" oninput="state.qText = this.value;">
+        </div>
 
-      <div class="field">
-        <label>نوع السؤال:</label>
-        <select id="manualImportTypeSelect" style="width:100%;" onchange="changeManualImportType(this.value);">
-          <option value="mcq" ${state.importType === "mcq" ? "selected" : ""}>اختيار من متعدد</option>
-          <option value="tf" ${state.importType === "tf" ? "selected" : ""}>صح أو خطأ</option>
-        </select>
+        <div id="manualQuestionFieldsBox">
+          ${renderManualQuestionOptionsFields()}
+        </div>
+
+        <div class="field">
+          <label>شرح / ملاحظة (اختياري):</label>
+          <input id="manualQNoteInput" type="text" placeholder="سبب اختيار الإجابة الصحيحة..." value="${escapeHTML(state.qNote)}" oninput="state.qNote = this.value;">
+        </div>
+
+        <button type="button" class="btn-success" onclick="addManualQuestionFromForm()">إضافة السؤال وحفظه</button>
       </div>
-
-      <div class="field">
-        <label>نص السؤال:</label>
-        <input id="manualQTextInput" type="text" value="${escapeHTML(state.qText)}" oninput="state.qText = this.value;">
-      </div>
-
-      <div id="manualQuestionFieldsBox">
-        ${renderManualQuestionOptionsFields()}
-      </div>
-
-      <div class="field">
-        <label>ملاحظة أو شرح (اختياري):</label>
-        <input id="manualQNoteInput" type="text" value="${escapeHTML(state.qNote)}" oninput="state.qNote = this.value;">
-      </div>
-
-      <button type="button" onclick="addManualQuestionFromForm()">إضافة السؤال وحفظه</button>
     </div>
   `;
 }
@@ -6183,14 +6374,15 @@ function renderExam() {
   const exam = isMistakesReview
     ? { id: "__mistakes_review__", title: "⚠️ مراجعة أخطائي السابقة", questions: state.sessionQuestions }
     : getExamById(state.subjectId, state.examId, false);
-
   const qs = state.sessionQuestions.length ? state.sessionQuestions : (exam ? exam.questions : []);
+
   if (!subj || !exam || !qs.length) return renderHome();
 
+  if (state.currentIndex >= qs.length) state.currentIndex = 0;
   const q = qs[state.currentIndex];
-  const userChoice = state.answers[state.currentIndex];
+  const userAns = state.answers[state.currentIndex];
   const answeredCount = Object.keys(state.answers).length;
-  const pct = Math.round((answeredCount / qs.length) * 100);
+  const percentProgress = Math.round(((state.currentIndex + 1) / qs.length) * 100);
   const hasUnanswered = answeredCount < qs.length;
 
   return `
@@ -6198,55 +6390,41 @@ function renderExam() {
       <div class="panel-header">
         <div>
           <span class="badge">${escapeHTML(subj.title)} — ${escapeHTML(exam.title)}</span>
-          <div style="font-size:12px; color:var(--muted); margin-top:4px;">بدون وقت محدد • الطالب: ${escapeHTML(getUserName())}</div>
+          <h2 style="margin-top:8px; color:var(--sub-heading);">السؤال ${state.currentIndex + 1} من ${qs.length}</h2>
         </div>
-        <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">الرئيسية</button>
+        <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">خروج</button>
       </div>
 
       <div class="progress-wrap">
         <div class="progress-meta">
-          <span>تمت إجابة ${answeredCount} من ${qs.length} سؤال (${pct}%)</span>
-          ${hasUnanswered ? `
-            <button type="button" class="btn-secondary" style="width:auto; padding:4px 10px; font-size:12px;" onclick="jumpToFirstUnanswered()">
-              الانتقال لأول سؤال غير مجاب
-            </button>
-          ` : `
-            <span style="color:#16a34a; font-weight:700;">تمت إجابة جميع الأسئلة ✓</span>
-          `}
+          <span>تمت إجابة ${answeredCount} من ${qs.length}</span>
+          <span>${percentProgress}%</span>
         </div>
         <div class="progress-track">
-          <div class="progress-fill" style="width:${pct}%;"></div>
+          <div class="progress-fill" style="width:${percentProgress}%;"></div>
         </div>
       </div>
 
       <div class="q-navigator">
         ${qs.map((_, idx) => {
           const isCurrent = idx === state.currentIndex;
-          const isAns = state.answers[idx] !== undefined;
-          const cls = isCurrent ? "q-dot current" : (isAns ? "q-dot answered" : "q-dot");
+          const isAnswered = state.answers[idx] !== undefined;
+          const cls = ["q-dot", isAnswered ? "answered" : "", isCurrent ? "current" : ""].filter(Boolean).join(" ");
           return `<button type="button" class="${cls}" onclick="goToQuestion(${idx})">${idx + 1}</button>`;
         }).join("")}
       </div>
 
       <div class="question-box">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-          <div style="font-size:13px; color:var(--muted);">سؤال ${state.currentIndex + 1} من ${qs.length}</div>
-          ${userChoice !== undefined ? `
-            <button type="button" class="btn-secondary" style="width:auto; padding:4px 10px; font-size:12px;" onclick="clearCurrentQuestionAnswer()">
-              إلغاء الإجابة
-            </button>
-          ` : ""}
-        </div>
         <div class="question-text">${escapeHTML(q.q)}</div>
         <div class="options">
           ${q.options.map((opt, idx) => {
-            const isSelected = userChoice === idx;
+            const checked = userAns === idx;
             return `
-              <label class="option-label ${isSelected ? "selected" : ""}">
+              <label class="option-label ${checked ? "selected" : ""}">
                 <input
                   type="radio"
                   name="q_${state.currentIndex}"
-                  ${isSelected ? "checked" : ""}
+                  ${checked ? "checked" : ""}
                   onchange="selectAnswer(${state.currentIndex}, ${idx})"
                 >
                 <span>${escapeHTML(opt)}</span>
@@ -6258,15 +6436,23 @@ function renderExam() {
 
       <div class="nav-actions">
         <button class="btn-secondary" ${state.currentIndex === 0 ? "disabled" : ""} onclick="prevQuestion()">السابق</button>
+        ${userAns !== undefined ? `
+          <button type="button" class="btn-secondary" onclick="clearCurrentQuestionAnswer()">مسح الإجابة</button>
+        ` : ""}
+        ${hasUnanswered ? `
+          <button type="button" class="btn-secondary" onclick="jumpToFirstUnanswered()">أول سؤال غير مجاب</button>
+        ` : ""}
         ${state.currentIndex < qs.length - 1
           ? `<button onclick="nextQuestion()">التالي</button>`
-          : `<button class="btn-success" onclick="finishExam()">إنهاء الامتحان وعرض النتيجة</button>`
-        }
-        ${state.currentIndex < qs.length - 1
-          ? `<button class="btn-success" onclick="finishExam()">إنهاء الآن</button>`
-          : ""
+          : `<button class="btn-success" onclick="finishExam()">إنهاء وعرض النتيجة</button>`
         }
       </div>
+
+      ${state.currentIndex < qs.length - 1 ? `
+        <div style="margin-top:12px;">
+          <button class="btn-success" onclick="finishExam()">إنهاء الامتحان الآن وعرض النتيجة (${answeredCount}/${qs.length})</button>
+        </div>
+      ` : ""}
     </div>
   `;
 }
@@ -6275,192 +6461,105 @@ function renderResult() {
   const res = state.lastResult;
   if (!res) return renderHome();
 
+  const msg =
+    res.percent >= 85 ? "ممتاز جدًا! مستواك قوي ومستعد للامتحان." :
+    res.percent >= 65 ? "جيد جدًا! راجع الأسئلة اللي غلطت فيها وهتقفل." :
+    "بداية كويسة، راجع الدرس وحل تاني وهتتحسن بسرعة.";
+
+  const totalDetails = Array.isArray(res.details) ? res.details.length : 0;
+
   return `
     <div class="panel">
-      <div class="panel-header">
-        <h2>نتيجة الامتحان</h2>
-        <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">الرئيسية</button>
-      </div>
-
       <div class="result-summary">
-        <div class="badge">${escapeHTML(res.studentName)} — ${escapeHTML(res.subjectTitle)} — ${escapeHTML(res.examTitle)}</div>
-        <div class="score-big">${res.score} / ${res.total}</div>
-        <div style="font-size:18px; font-weight:700; margin-bottom:6px; color:var(--text-strong);">النسبة: ${res.percent}%</div>
-        <div style="font-size:13px; color:var(--muted);">
-          ${res.percent >= 50 ? "أحسنت! استمر في المراجعة والتدريب." : "بداية جيدة، راجع الأسئلة بالأسفل وحاول مرة أخرى."}
-        </div>
-        ${res.addedToHonor ? `
-          <div class="status-box" style="margin-top:12px;">
-            🏅 مبروك! تم تسجيل اسمك في <strong>القائمة الشرفية للمتفوقين</strong> لأن نتيجتك (${res.score}/${res.total}) ضمن الدرجة النهائية أو ناقص درجة أو درجتين!
-          </div>
-        ` : ""}
-        ${res.isMistakesReview ? `
-          <div style="font-size:12.5px; color:#16a34a; font-weight:700; margin-top:8px;">
-            تم حذف الأسئلة التي أجبت عنها بشكل صحيح من قائمة أخطائك السابقة ✓
+        <span class="badge">${escapeHTML(res.subjectTitle)} — ${escapeHTML(res.examTitle)}</span>
+        <div class="score-big">${res.score} / ${res.total} (${res.percent}%)</div>
+        <p style="font-weight:700; margin-bottom:6px; color:var(--text-strong);">النتيجة باسم: ${escapeHTML(res.studentName || getUserName())}</p>
+        <p style="color:var(--muted);">${msg}</p>
+        ${res.sentToHonorApproval ? `
+          <div class="status-box" style="margin-top:12px; margin-bottom:0;">
+            🏅 درجتك مؤهلة للوحة الشرف! تم إرسال اسمك للإدارة للموافقة والإضافة.
           </div>
         ` : ""}
       </div>
 
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
-        <h3 style="color:var(--sub-heading); margin-bottom:0;">مراجعة الأسئلة والشرح:</h3>
-        <button type="button" class="btn-secondary" style="width:auto; padding:7px 14px; font-size:12.5px;" onclick="toggleAllResultNotes()">
-          ${state.showAllResultNotes ? "إخفاء كل الشروحات" : "إظهار شرح كل الأسئلة"}
-        </button>
+        <h3 style="margin-bottom:0; color:var(--sub-heading);">مراجعة الإجابات:</h3>
+        ${totalDetails > 0 ? `
+          <button type="button" class="btn-secondary" style="width:auto; padding:6px 12px; font-size:12.5px;" onclick="toggleAllResultNotes()">
+            ${state.showAllResultNotes ? "إخفاء كل الإجابات والشروحات" : "إظهار كل الإجابات والشروحات"}
+          </button>
+        ` : ""}
       </div>
 
-      ${res.details.map((item, idx) => {
-        const noteKey = `res_q_${idx}`;
+      ${res.details.map((d, i) => {
+        const noteKey = `res_q_${i}`;
         const isNoteShown = !!state.revealedNotes[noteKey];
-        const correctOptText = item.options[item.correctAns] ?? "";
-        const userOptText = item.userAns !== null ? (item.options[item.userAns] ?? "") : "لم تتم الإجابة";
-        const explanationText = item.note
-          ? item.note
-          : `الإجابة الصحيحة هي: ${correctOptText}`;
+        const correctOptText = d.options[d.correctAns] ?? "";
+        const userOptText = d.userAns !== null ? (d.options[d.userAns] ?? "") : "لم يتم اختيار إجابة";
 
         return `
-          <div class="review-card ${item.isCorrect ? "correct" : "wrong"}">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
-              <div style="font-weight:700;">
-                ${idx + 1}. ${item.isCorrect ? "إجابة صحيحة ✓" : "إجابة خاطئة ✗"}
+          <div class="review-card ${d.isCorrect ? "correct" : "wrong"}">
+            <div style="font-weight:700; margin-bottom:6px;">
+              ${i + 1}. ${escapeHTML(d.q)} ${d.isCorrect ? "✓" : "✗"}
+            </div>
+            ${!isNoteShown ? `
+              <div style="font-size:13px; color:var(--muted); margin-bottom:8px;">
+                الإجابة الصحيحة والشرح مخفيان لتختبر نفسك أولاً.
               </div>
               <button
                 type="button"
                 class="btn-secondary"
                 style="width:auto; padding:5px 12px; font-size:12px;"
-                onclick="toggleResultQuestionNote(${idx})"
+                onclick="toggleResultQuestionNote(${i})"
               >
-                ${isNoteShown ? "إخفاء الشرح" : "عرض الشرح"}
+                إظهار الإجابة الصحيحة والشرح
               </button>
-            </div>
-            <div style="margin-bottom:8px; font-weight:600;">${escapeHTML(item.q)}</div>
-            <div style="font-size:13px;">إجابتك: ${escapeHTML(userOptText)}</div>
-            ${!item.isCorrect ? `<div style="font-size:13px; font-weight:700; margin-top:4px;">الإجابة الصحيحة: ${escapeHTML(correctOptText)}</div>` : ""}
-            ${isNoteShown ? `
-              <div class="answer-box">
-                💡 <strong>شرح السؤال:</strong> ${escapeHTML(explanationText)}
+            ` : `
+              <div style="font-size:13.5px; margin-bottom:4px;">
+                إجابتك: <strong>${escapeHTML(userOptText)}</strong>
               </div>
-            ` : ""}
+              ${!d.isCorrect ? `
+                <div style="font-size:13.5px;">
+                  الإجابة الصحيحة: <strong>${escapeHTML(correctOptText)}</strong>
+                </div>
+              ` : ""}
+              ${d.note ? `<div class="answer-box">💡 ${escapeHTML(d.note)}</div>` : ""}
+              <div style="margin-top:8px;">
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  style="width:auto; padding:4px 10px; font-size:11.5px;"
+                  onclick="toggleResultQuestionNote(${i})"
+                >
+                  إخفاء الإجابة والشرح
+                </button>
+              </div>
+            `}
           </div>
         `;
       }).join("")}
 
       <div class="nav-actions">
-        <button onclick="openSubject('${escapeHTML(state.subjectId)}')">امتحانات المادة</button>
+        <button onclick="startExam('${escapeHTML(state.subjectId)}', '${escapeHTML(state.examId)}')">إعادة الامتحان</button>
+        <button class="btn-secondary" onclick="openSubject('${escapeHTML(state.subjectId)}')">امتحانات المادة</button>
         <button class="btn-secondary" onclick="showHome()">الرئيسية</button>
       </div>
     </div>
   `;
 }
 
-function startEditSlot(qKey, slotIdx, qItem) {
-  if (!isAdmin()) return;
-  const isTf = qItem.type === "tf";
-  const opts = isTf ? ["صح", "خطأ"] : [...(qItem.options || ["", "", "", ""])];
-  while (opts.length < 4) opts.push("");
-  state.editingSlot = { qKey, slotIdx };
-  state.editQType = isTf ? "tf" : "mcq";
-  state.editQText = qItem.q || "";
-  state.editQOpts = opts.slice(0, 4);
-  state.editQAns = Number(qItem.answer) || 0;
-  state.editQNote = qItem.note || "";
-  state.editFormError = "";
-  render();
-}
-
-function cancelEditSlot() {
-  state.editingSlot = null;
-  state.editFormError = "";
-  render();
-}
-
-async function saveEditedSlot() {
-  if (!isAdmin() || !state.editingSlot) return;
-  const { qKey, slotIdx } = state.editingSlot;
-  const qText = (state.editQText || "").trim();
-  if (!qText) {
-    state.editFormError = "اكتب نص السؤال أولاً قبل الحفظ.";
-    render();
-    return;
-  }
-
-  let updatedQuestion;
-  if (state.editQType === "tf") {
-    updatedQuestion = {
-      type: "tf",
-      q: qText,
-      options: ["صح", "خطأ"],
-      answer: Number(state.editQAns) === 1 ? 1 : 0,
-      note: (state.editQNote || "").trim()
-    };
-  } else {
-    const cleanOpts = (state.editQOpts || []).map(o => String(o || "").trim()).filter(Boolean);
-    if (cleanOpts.length < 2) {
-      state.editFormError = "اكتب اختيارين على الأقل للسؤال الاختياري.";
-      render();
-      return;
-    }
-    const safeAns = Number(state.editQAns) < cleanOpts.length ? Number(state.editQAns) : 0;
-    updatedQuestion = {
-      type: "mcq",
-      q: qText,
-      options: cleanOpts,
-      answer: safeAns,
-      note: (state.editQNote || "").trim()
-    };
-  }
-
-  const next = JSON.parse(JSON.stringify(catalogData));
-  if (!next.customQuestions) next.customQuestions = {};
-  if (!Array.isArray(next.customQuestions[qKey])) next.customQuestions[qKey] = [];
-  next.customQuestions[qKey][slotIdx] = updatedQuestion;
-  if (next.questionOverrides) {
-    delete next.questionOverrides[`${qKey}::${slotIdx}`];
-  }
-
-  state.editingSlot = null;
-  state.editFormError = "";
-  await persistCatalog(next);
-  render();
-}
-
-async function deleteSlotQuestion(qKey, slotIdx) {
-  if (!isAdmin()) return;
-  const ok = await openConfirmModal("هل تريد حذف هذا السؤال من الخانة؟", "حذف السؤال", "حذف");
-  if (!ok) return;
-  const next = JSON.parse(JSON.stringify(catalogData));
-  if (Array.isArray(next.customQuestions?.[qKey])) {
-    next.customQuestions[qKey][slotIdx] = null;
-  }
-  if (next.questionOverrides) {
-    delete next.questionOverrides[`${qKey}::${slotIdx}`];
-  }
-  if (state.editingSlot && state.editingSlot.qKey === qKey && state.editingSlot.slotIdx === slotIdx) {
-    state.editingSlot = null;
-  }
-  await persistCatalog(next);
-  render();
-}
-
 function getFilteredBankItems() {
   const subjects = getSubjectsData(false, false);
-  const qSearch = (state.bankSearch || "").trim().toLowerCase();
+  const search = state.bankSearch.trim().toLowerCase();
   const items = [];
 
-  subjects.forEach(s => {
-    if (state.bankSubject !== "all" && s.id !== state.bankSubject) return;
-    s.exams.forEach(ex => {
-      ex.questions.forEach((item, idx) => {
-        const hay = `${s.title} ${ex.title} ${item.q} ${(item.options || []).join(" ")} ${item.note || ""}`.toLowerCase();
-        if (qSearch && !hay.includes(qSearch)) return;
-        const slotIdx = typeof item.__slotIndex === "number" ? item.__slotIndex : idx;
-        items.push({
-          subj: s,
-          exam: ex,
-          item,
-          idx,
-          qKey: `${s.id}::${ex.id}`,
-          slotIdx
-        });
+  subjects.forEach(subj => {
+    if (state.bankSubject !== "all" && subj.id !== state.bankSubject) return;
+    subj.exams.forEach(ex => {
+      ex.questions.forEach((qObj, qIdx) => {
+        const hay = `${qObj.q} ${(qObj.options || []).join(" ")} ${subj.title} ${ex.title}`.toLowerCase();
+        if (search && !hay.includes(search)) return;
+        items.push({ subj, ex, qObj, qIdx });
       });
     });
   });
@@ -6470,125 +6569,46 @@ function getFilteredBankItems() {
 
 function renderBankItemsHTML(items) {
   if (!items.length) {
-    return `<div class="empty-msg">لا توجد أسئلة مطابقة للبحث أو الفلتر الحالي.</div>`;
+    return `<div class="empty-msg">لا توجد أسئلة مطابقة للبحث.</div>`;
   }
 
-  return items.map(({ subj, exam, item, idx, qKey, slotIdx }) => {
-    const key = `${subj.id}_${exam.id}_${slotIdx}_${idx}`;
+  return items.map(({ subj, ex, qObj, qIdx }) => {
+    const key = `${subj.id}_${ex.id}_${qIdx}`;
     const shown = !!state.revealedNotes[key];
-    const isEditingThis =
-      isAdmin() &&
-      state.editingSlot &&
-      state.editingSlot.qKey === qKey &&
-      state.editingSlot.slotIdx === slotIdx;
 
     return `
       <div class="bank-item">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-          <div>
-            <span class="badge">${escapeHTML(subj.title)} — ${escapeHTML(exam.title)}</span>
-            <span class="badge" style="margin-right:4px;">خانة ${slotIdx + 1}</span>
+        <span class="badge">${escapeHTML(subj.title)} — ${escapeHTML(ex.title)}</span>
+        <div class="bank-q">${escapeHTML(qObj.q)}</div>
+        <ul class="bank-opts">
+          ${qObj.options.map((opt, idx) => `
+            <li>${idx + 1}. ${escapeHTML(opt)}</li>
+          `).join("")}
+        </ul>
+        <button
+          class="btn-secondary"
+          style="width:auto; padding:7px 14px; font-size:13px;"
+          onclick="toggleBankAnswer('${escapeHTML(key)}')"
+        >
+          ${shown ? "إخفاء الإجابة" : "عرض الإجابة"}
+        </button>
+        ${shown ? `
+          <div class="answer-box">
+            <strong>الإجابة الصحيحة:</strong> ${escapeHTML(qObj.options[qObj.answer] ?? "")}
+            ${qObj.note ? `<br>${escapeHTML(qObj.note)}` : ""}
           </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button
-              type="button"
-              class="btn-secondary"
-              style="width:auto; padding:5px 12px; font-size:12px;"
-              onclick="toggleBankAnswer('${escapeHTML(key)}')"
-            >
-              ${shown ? "إخفاء الإجابة" : "إظهار الإجابة"}
-            </button>
-            ${isAdmin() ? `
-              <button
-                type="button"
-                class="btn-secondary"
-                style="width:auto; padding:5px 10px; font-size:12px;"
-                onclick='startEditSlot(${JSON.stringify(qKey)}, ${slotIdx}, ${JSON.stringify(item)})'
-              >
-                تعديل
-              </button>
-              <button
-                type="button"
-                class="btn-danger-outline"
-                style="width:auto; padding:5px 10px; font-size:12px;"
-                onclick='deleteSlotQuestion(${JSON.stringify(qKey)}, ${slotIdx})'
-              >
-                حذف
-              </button>
-            ` : ""}
-          </div>
-        </div>
-
-        ${isEditingThis ? `
-          <div class="draft-card" style="margin-top:12px; border-color:#93c5fd;">
-            ${state.editFormError ? `<div class="status-box">${escapeHTML(state.editFormError)}</div>` : ""}
-            <div class="field">
-              <label>نوع السؤال:</label>
-              <select style="width:100%;" onchange="state.editQType = this.value; if(this.value==='tf'){ state.editQAns = 0; } render();">
-                <option value="mcq" ${state.editQType === "mcq" ? "selected" : ""}>اختيار من متعدد</option>
-                <option value="tf" ${state.editQType === "tf" ? "selected" : ""}>صح أو خطأ</option>
-              </select>
-            </div>
-            <div class="field">
-              <label>نص السؤال:</label>
-              <input type="text" value="${escapeHTML(state.editQText)}" oninput="state.editQText = this.value;">
-            </div>
-            ${state.editQType === "mcq" ? `
-              <div class="form-grid">
-                ${[0, 1, 2, 3].map(oIdx => `
-                  <div class="field">
-                    <label>الاختيار ${oIdx + 1}${oIdx < 2 ? "" : " (اختياري)"}</label>
-                    <input type="text" value="${escapeHTML(state.editQOpts[oIdx] || "")}" oninput="state.editQOpts[${oIdx}] = this.value;">
-                  </div>
-                `).join("")}
-              </div>
-              <div class="field">
-                <label>الإجابة الصحيحة:</label>
-                <select style="width:100%;" onchange="state.editQAns = Number(this.value);">
-                  ${[0, 1, 2, 3].map(oIdx => `
-                    <option value="${oIdx}" ${Number(state.editQAns) === oIdx ? "selected" : ""}>الاختيار ${oIdx + 1}</option>
-                  `).join("")}
-                </select>
-              </div>
-            ` : `
-              <div class="field">
-                <label>الإجابة الصحيحة:</label>
-                <select style="width:100%;" onchange="state.editQAns = Number(this.value);">
-                  <option value="0" ${Number(state.editQAns) === 0 ? "selected" : ""}>صح</option>
-                  <option value="1" ${Number(state.editQAns) === 1 ? "selected" : ""}>خطأ</option>
-                </select>
-              </div>
-            `}
-            <div class="field">
-              <label>ملاحظة / شرح (اختياري):</label>
-              <input type="text" value="${escapeHTML(state.editQNote)}" oninput="state.editQNote = this.value;">
-            </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button type="button" class="btn-success" style="width:auto; padding:8px 16px;" onclick="saveEditedSlot()">حفظ التعديل</button>
-              <button type="button" class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="cancelEditSlot()">إلغاء</button>
-            </div>
-          </div>
-        ` : `
-          <div class="bank-q">${escapeHTML(item.q)}</div>
-          <ul class="bank-opts">
-            ${item.options.map((opt, optIdx) => `<li>${optIdx + 1}. ${escapeHTML(opt)}</li>`).join("")}
-          </ul>
-          ${shown ? `
-            <div class="answer-box">
-              <strong>الإجابة الصحيحة:</strong> ${escapeHTML(item.options[item.answer] ?? "")}
-              ${item.note ? `<br><strong>ملاحظة:</strong> ${escapeHTML(item.note)}` : ""}
-            </div>
-          ` : ""}
-        `}
+        ` : ""}
       </div>
     `;
   }).join("");
 }
 
 function updateBankResultsDOM() {
-  const container = document.getElementById("bankResultsList");
-  if (!container) return;
-  container.innerHTML = renderBankItemsHTML(getFilteredBankItems());
+  const container = document.getElementById("bankItemsList");
+  const countBadge = document.getElementById("bankResultsCount");
+  const items = getFilteredBankItems();
+  if (countBadge) countBadge.textContent = `${items.length} سؤال`;
+  if (container) container.innerHTML = renderBankItemsHTML(items);
 }
 
 function renderBank() {
@@ -6598,7 +6618,10 @@ function renderBank() {
   return `
     <div class="panel">
       <div class="panel-header">
-        <h2>بنك الأسئلة</h2>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <h2>📋 بنك الأسئلة</h2>
+          <span id="bankResultsCount" class="badge">${items.length} سؤال</span>
+        </div>
         <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع</button>
       </div>
 
@@ -6609,44 +6632,47 @@ function renderBank() {
             <option value="${escapeHTML(s.id)}" ${state.bankSubject === s.id ? "selected" : ""}>${escapeHTML(s.title)}</option>
           `).join("")}
         </select>
+
         <input
           type="search"
-          placeholder="ابحث عن سؤال أو كلمة..."
+          placeholder="ابحث في الأسئلة أو الاختيارات..."
           value="${escapeHTML(state.bankSearch)}"
           oninput="state.bankSearch = this.value; updateBankResultsDOM();"
         >
       </div>
 
-      <div id="bankResultsList">
+      <div id="bankItemsList">
         ${renderBankItemsHTML(items)}
       </div>
     </div>
   `;
 }
 
-function renderResultsPage() {
-  const list = getResultsHistory();
+function renderResults() {
+  const history = getResultsHistory();
 
   return `
     <div class="panel">
       <div class="panel-header">
-        <h2>نتائجي السابقة</h2>
+        <h2>🏆 نتائجي السابقة</h2>
         <div style="display:flex; gap:8px;">
-          ${list.length ? `<button class="btn-secondary" style="width:auto; padding:8px 12px; font-size:13px;" onclick="clearResultsHistory()">مسح السجل</button>` : ""}
+          ${history.length ? `<button class="btn-danger-outline" style="width:auto; padding:8px 12px; font-size:13px;" onclick="clearResultsHistory()">مسح السجل</button>` : ""}
           <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع</button>
         </div>
       </div>
 
-      ${list.length === 0
+      ${!history.length
         ? `<div class="empty-msg">لم تقم بحل أي امتحان بعد.</div>`
-        : list.map(r => `
+        : history.map(r => `
             <div class="history-item">
               <div>
                 <div style="font-weight:700; color:var(--text-strong);">${escapeHTML(r.subjectTitle)} — ${escapeHTML(r.examTitle)}</div>
-                <div style="font-size:12px; color:var(--muted); margin-top:3px;">${escapeHTML(r.studentName || getUserName())} • ${escapeHTML(r.date)}</div>
+                <div style="font-size:12px; color:var(--muted); margin-top:3px;">
+                  ${r.studentName ? `الاسم: ${escapeHTML(r.studentName)} • ` : ""}${escapeHTML(r.date)}
+                </div>
               </div>
               <div style="text-align:left;">
-                <strong style="font-size:16px; color:var(--primary);">${r.score} / ${r.total}</strong>
+                <strong style="font-size:18px; color:var(--primary);">${r.score}/${r.total}</strong>
                 <div style="font-size:12px; color:var(--muted);">(${r.percent}%)</div>
               </div>
             </div>
@@ -6657,184 +6683,171 @@ function renderResultsPage() {
 }
 
 function render() {
-  const app = document.getElementById("appViewContent") || document.getElementById("app");
+  const userName = getUserName();
+  const adminActive = isAdmin();
   const headerActions = document.getElementById("headerActions");
-  const homeBtn = document.getElementById("homeBtn");
   const adminBadge = document.getElementById("adminBadge");
   const adminAuthBtn = document.getElementById("adminAuthBtn");
-  const hasUser = Boolean(getUserName());
-  const adminActive = isAdmin();
+  const homeBtn = document.getElementById("homeBtn");
+  const appViewContent = document.getElementById("appViewContent");
 
-  if (state.view !== "greeting") {
-    clearGreetingTimer();
-  }
-
-  if (headerActions) {
-    headerActions.style.display = (hasUser || state.view === "adminAuth") ? "flex" : "none";
-  }
-  if (homeBtn) {
-    homeBtn.style.display = (hasUser && state.view !== "home" && state.view !== "name" && state.view !== "greeting")
-      ? "inline-block"
-      : "none";
-  }
-  if (adminBadge) {
-    adminBadge.style.display = adminActive ? "inline-block" : "none";
-  }
-  if (adminAuthBtn) {
-    adminAuthBtn.textContent = adminActive ? "خروج الإدارة" : "دخول الإدارة";
-    adminAuthBtn.onclick = adminActive ? logoutAdmin : openAdminAuthView;
+  if (!userName && state.view !== "adminAuth") {
+    state.view = "name";
   }
 
   updateAnnouncementBar();
+
+  if (headerActions) {
+    headerActions.style.display = (userName || state.view === "adminAuth") ? "flex" : "none";
+  }
+  if (adminBadge) {
+    adminBadge.style.display = adminActive ? "inline-block" : "none";
+    if (adminActive) {
+      adminBadge.textContent = `وضع الإدارة (${currentAuthUser?.email || "مفعّل"})`;
+    }
+  }
+  if (adminAuthBtn) {
+    adminAuthBtn.textContent = adminActive ? "إعدادات الإدارة" : "دخول الإدارة";
+  }
+  if (homeBtn) {
+    homeBtn.style.display = (userName && state.view !== "home" && state.view !== "name" && state.view !== "greeting") ? "inline-block" : "none";
+  }
+
   updateOnlineBadgeDOM();
   updateFloatingBotUI();
+  showRemoteUpdateNotice(!!pendingRemoteCatalog);
 
-  if (state.view === "name") {
-    showRemoteUpdateNotice(false);
-    app.innerHTML = renderNameScreen();
+  if (!appViewContent) return;
+
+  if (state.view === "adminAuth") {
+    appViewContent.innerHTML = renderAdminAuthScreen();
     return;
   }
 
-  if (state.view === "adminAuth") {
-    showRemoteUpdateNotice(false);
-    app.innerHTML = renderAdminAuthScreen();
+  if (!userName || state.view === "name") {
+    appViewContent.innerHTML = renderNameScreen();
     return;
   }
 
   if (state.view === "greeting") {
-    showRemoteUpdateNotice(false);
-    app.innerHTML = renderGreetingScreen();
+    appViewContent.innerHTML = renderGreetingScreen();
     return;
   }
 
-  if (!hasUser) {
-    state.view = "name";
-    app.innerHTML = renderNameScreen();
-    return;
-  }
-
-  showRemoteUpdateNotice(!!pendingRemoteCatalog);
-
-  if (state.view === "home") app.innerHTML = renderHome();
-  else if (state.view === "honor") app.innerHTML = renderHonorRollPage();
-  else if (state.view === "mistakes") app.innerHTML = renderMistakesPage();
-  else if (state.view === "subject") app.innerHTML = renderSubjectPage();
-  else if (state.view === "exam") app.innerHTML = renderExam();
-  else if (state.view === "result") app.innerHTML = renderResult();
-  else if (state.view === "bank") app.innerHTML = renderBank();
-  else if (state.view === "results") app.innerHTML = renderResultsPage();
-  else if (state.view === "manage") app.innerHTML = renderManage();
-  else if (state.view === "import") app.innerHTML = renderImport();
+  if (state.view === "honor") appViewContent.innerHTML = renderHonorRollPage();
+  else if (state.view === "mistakes") appViewContent.innerHTML = renderMistakesPage();
+  else if (state.view === "subject") appViewContent.innerHTML = renderSubjectPage();
+  else if (state.view === "exam") appViewContent.innerHTML = renderExam();
+  else if (state.view === "result") appViewContent.innerHTML = renderResult();
+  else if (state.view === "bank") appViewContent.innerHTML = renderBank();
+  else if (state.view === "results") appViewContent.innerHTML = renderResults();
+  else if (state.view === "manage") appViewContent.innerHTML = renderManage();
+  else if (state.view === "import") appViewContent.innerHTML = renderImport();
+  else appViewContent.innerHTML = renderHome();
 }
-
-window.showHome = showHome;
-window.openSubject = openSubject;
-window.selectSubjectVideo = selectSubjectVideo;
-window.selectSubjectStudyPdf = selectSubjectStudyPdf;
-window.openMistakesView = openMistakesView;
-window.clearMistakesForSubject = clearMistakesForSubject;
-window.removeMistakeQuestionById = removeMistakeQuestionById;
-window.startMistakesPractice = startMistakesPractice;
-window.startExam = startExam;
-window.goToQuestion = goToQuestion;
-window.jumpToFirstUnanswered = jumpToFirstUnanswered;
-window.clearCurrentQuestionAnswer = clearCurrentQuestionAnswer;
-window.openBank = openBank;
-window.openResults = openResults;
-window.openManage = openManage;
-window.openImport = openImport;
-window.openAdminAuthView = openAdminAuthView;
-window.submitAdminLogin = submitAdminLogin;
-window.logoutAdmin = logoutAdmin;
-window.selectAnswer = selectAnswer;
-window.nextQuestion = nextQuestion;
-window.prevQuestion = prevQuestion;
-window.finishExam = finishExam;
-window.toggleBankAnswer = toggleBankAnswer;
-window.toggleResultQuestionNote = toggleResultQuestionNote;
-window.toggleAllResultNotes = toggleAllResultNotes;
-window.changeManualImportType = changeManualImportType;
-window.toggleDarkMode = toggleDarkMode;
-window.handlePdfUpload = handlePdfUpload;
-window.handleImagesUpload = handleImagesUpload;
-window.autoParseDrafts = autoParseDrafts;
-window.toggleDraftSelection = toggleDraftSelection;
-window.toggleSelectAllDrafts = toggleSelectAllDrafts;
-window.deleteSelectedDrafts = deleteSelectedDrafts;
-window.deleteSingleDraft = deleteSingleDraft;
-window.toggleDraftType = toggleDraftType;
-window.addDraftOption = addDraftOption;
-window.removeDraftOption = removeDraftOption;
-window.saveDraftToSubject = saveDraftToSubject;
-window.saveAllDraftsToSubject = saveAllDraftsToSubject;
-window.addManualQuestionFromForm = addManualQuestionFromForm;
-window.importQuickExamCode = importQuickExamCode;
-window.handleSelectEditSubject = handleSelectEditSubject;
-window.saveEditedSubject = saveEditedSubject;
-window.createNewSubject = createNewSubject;
-window.createNewExamInSubject = createNewExamInSubject;
-window.deleteExamFromSubject = deleteExamFromSubject;
-window.addVideoToSubject = addVideoToSubject;
-window.setVideoPublishedState = setVideoPublishedState;
-window.removeVideoFromSubject = removeVideoFromSubject;
-window.addStudyPdfToSubject = addStudyPdfToSubject;
-window.setStudyPdfPublishedState = setStudyPdfPublishedState;
-window.removeStudyPdfFromSubject = removeStudyPdfFromSubject;
-window.exportPlatformData = exportPlatformData;
-window.handleImportData = handleImportData;
-window.openNameScreen = openNameScreen;
-window.submitUserName = submitUserName;
-window.submitSuggestion = submitSuggestion;
-window.deleteSuggestion = deleteSuggestion;
-window.clearVisitorLogs = clearVisitorLogs;
-window.bindCurrentDeviceAsAdmin = bindCurrentDeviceAsAdmin;
-window.copyAdminDirectLink = copyAdminDirectLink;
-window.clearResultsHistory = clearResultsHistory;
-window.skipGreeting = skipGreeting;
-window.continueFromGreeting = continueFromGreeting;
-window.hideZekrToast = hideZekrToast;
-window.toggleOnlineDrawer = () => {
-  toggleOnlineDrawer();
-  updateOnlineBadgeDOM();
-};
-window.closeOnlineDrawer = () => {
-  closeOnlineDrawer();
-  updateOnlineBadgeDOM();
-};
-window.toggleCollapseSection = toggleCollapseSection;
-window.updateBankResultsDOM = updateBankResultsDOM;
-window.startEditSlot = startEditSlot;
-window.cancelEditSlot = cancelEditSlot;
-window.saveEditedSlot = saveEditedSlot;
-window.deleteSlotQuestion = deleteSlotQuestion;
-window.resolveConfirmModal = resolveConfirmModal;
-window.applyPendingRemoteCatalog = applyPendingRemoteCatalog;
-window.publishAnnouncement = publishAnnouncement;
-window.removeAnnouncement = removeAnnouncement;
-window.closeAnnouncementBar = closeAnnouncementBar;
-window.openHonorRollView = openHonorRollView;
-window.dismissHonorBanner = dismissHonorBanner;
-window.toggleFloatingBotPanel = toggleFloatingBotPanel;
-window.toggleFloatingBotExpand = toggleFloatingBotExpand;
-window.triggerAssistantQuickPrompt = triggerAssistantQuickPrompt;
-window.submitAssistantQuery = submitAssistantQuery;
-
-initDefaultView();
-render();
-startZekrReminderLoop();
 
 onAuthStateChanged(auth, (user) => {
   currentAuthUser = user || null;
   authReady = true;
   ensureAdminPresenceListener();
-  if (isAdmin()) {
+  if (isAdmin() && getUserName()) {
     sendOnlineHeartbeat();
   }
   render();
 });
 
+Object.assign(window, {
+  showHome,
+  openSubject,
+  selectSubjectVideo,
+  selectSubjectStudyPdf,
+  openMistakesView,
+  startMistakesPractice,
+  removeMistakeQuestionById,
+  clearMistakesForSubject,
+  startExam,
+  goToQuestion,
+  jumpToFirstUnanswered,
+  clearCurrentQuestionAnswer,
+  openBank,
+  openResults,
+  openManage,
+  openImport,
+  openHonorRollView,
+  dismissHonorBanner,
+  approveHonorRequest,
+  rejectHonorRequest,
+  deleteApprovedHonorEntry,
+  toggleFloatingBotPanel,
+  toggleFloatingBotExpand,
+  triggerAssistantQuickPrompt,
+  submitAssistantQuery,
+  selectAnswer,
+  nextQuestion,
+  prevQuestion,
+  finishExam,
+  toggleResultQuestionNote,
+  toggleAllResultNotes,
+  toggleBankAnswer,
+  changeManualImportType,
+  handleSelectEditSubject,
+  saveEditedSubject,
+  createNewSubject,
+  createNewExamInSubject,
+  deleteExamFromSubject,
+  exportPlatformData,
+  handleImportData,
+  importQuickExamCode,
+  handlePdfUpload,
+  handleImagesUpload,
+  autoParseDrafts,
+  toggleDraftSelection,
+  toggleSelectAllDrafts,
+  deleteSelectedDrafts,
+  deleteSingleDraft,
+  toggleDraftType,
+  addDraftOption,
+  removeDraftOption,
+  saveDraftToSubject,
+  saveAllDraftsToSubject,
+  addManualQuestionFromForm,
+  toggleDarkMode,
+  openNameScreen,
+  submitUserName,
+  skipGreeting,
+  continueFromGreeting,
+  submitSuggestion,
+  deleteSuggestion,
+  clearVisitorLogs,
+  bindCurrentDeviceAsAdmin,
+  copyAdminDirectLink,
+  toggleOnlineDrawer,
+  closeOnlineDrawer,
+  hideZekrToast,
+  clearResultsHistory,
+  resolveConfirmModal,
+  applyPendingRemoteCatalog,
+  closeAnnouncementBar,
+  publishAnnouncement,
+  removeAnnouncement,
+  addVideoToSubject,
+  setVideoPublishedState,
+  removeVideoFromSubject,
+  addStudyPdfToSubject,
+  setStudyPdfPublishedState,
+  removeStudyPdfFromSubject,
+  toggleCollapseSection,
+  openAdminAuthView,
+  submitAdminLogin,
+  logoutAdmin
+});
+
+initDefaultView();
+render();
 initCloudCatalog();
 initOnlinePresence();
+startZekrReminderLoop();
 </script>
+
 </body>
 </html>
