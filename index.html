@@ -624,6 +624,144 @@ body.dark .btn-danger-outline:hover:not(:disabled) {
   border-bottom: 1px solid var(--border);
 }
 
+/* تبويبات المجتمع والردود */
+.community-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 18px;
+  background: var(--surface-alt);
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+}
+
+.community-tab-btn {
+  background: transparent;
+  color: var(--text);
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.community-tab-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+  box-shadow: var(--shadow);
+}
+
+.community-tab-btn:not(.active):hover {
+  background: rgba(37, 99, 235, 0.08);
+}
+
+.chat-feed-box {
+  max-height: 420px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-alt);
+  margin-bottom: 14px;
+}
+
+.chat-msg-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+
+.chat-msg-card.mine {
+  border-color: #93c5fd;
+  background: var(--primary-soft);
+}
+
+.chat-msg-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.anon-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  border: 1px solid #bfdbfe;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 12px;
+}
+
+body.dark .anon-tag {
+  border-color: #1e3a8a;
+}
+
+.chat-msg-text {
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--text-strong);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.stuck-card {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  border-radius: 14px;
+  padding: 15px;
+  margin-bottom: 12px;
+}
+
+.stuck-card.solved {
+  border-color: #86efac;
+  opacity: 0.92;
+}
+
+body.dark .stuck-card.solved {
+  border-color: #166534;
+}
+
+.stuck-replies-box {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+
+.stuck-reply-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+.stuck-reply-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.stuck-reply-form input[type="text"] {
+  flex: 1;
+  min-width: 190px;
+  width: auto;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
 .badge {
   display: inline-block;
   background: var(--primary-soft);
@@ -909,7 +1047,7 @@ body.dark textarea {
 }
 
 textarea {
-  min-height: 130px;
+  min-height: 110px;
   resize: vertical;
   line-height: 1.65;
 }
@@ -1380,6 +1518,8 @@ const catalogDocRef = doc(db, "platform", "catalog_v3");
 const presenceColRef = collection(db, "presence_v1");
 const visitorLogsDocRef = doc(db, "platform", "visitor_logs_v1");
 const suggestionsDocRef = doc(db, "platform", "suggestions_v1");
+const communityChatDocRef = doc(db, "community", "chat_v1");
+const communityStuckDocRef = doc(db, "community", "stuck_questions_v1");
 
 let confirmModalResolver = null;
 let confirmModalTriggerEl = null;
@@ -1454,6 +1594,7 @@ const DEVICE_ID_KEY = "try_luck_device_id_v1";
 const RESULTS_KEY = "try_luck_exam_results_v1";
 const MISTAKES_KEY = "try_luck_user_mistakes_v1";
 const CATALOG_CACHE_KEY = "try_luck_catalog_cache_v3";
+const COMMUNITY_CACHE_KEY = "try_luck_community_cache_v1";
 const THEME_KEY = "try_luck_theme_v1";
 const EXAM_DRAFT_KEY = "try_luck_active_exam_draft_v1";
 
@@ -1465,6 +1606,7 @@ let onlineUsersList = [];
 let onlineDrawerOpen = false;
 let presenceUnsubscribe = null;
 let communityUnsubscribe = null;
+let publicCommunityUnsubscribe = null;
 
 function normalizeName(name) {
   return String(name || "")
@@ -1509,6 +1651,95 @@ function isAdmin() {
     return ALLOWED_ADMIN_EMAILS.some(e => e.trim().toLowerCase() === emailLower);
   }
   return true;
+}
+
+/* ====== نظام هوية مجهولة ثابتة (user 1, user 2...) بدون إظهار الأسماء الحقيقية ====== */
+function normalizeStuckItem(item) {
+  if (!item || typeof item !== "object") return null;
+  return {
+    ...item,
+    solved: !!item.solved,
+    replies: Array.isArray(item.replies) ? item.replies : []
+  };
+}
+
+function getAnonRegistry() {
+  const cached = readJsonStorage(COMMUNITY_CACHE_KEY, null);
+  const base = (cached && typeof cached === "object") ? cached : {};
+  return {
+    aliasMap: (base.aliasMap && typeof base.aliasMap === "object") ? base.aliasMap : {},
+    nextNum: Math.max(1, Number(base.nextNum) || 1),
+    chatMessages: Array.isArray(base.chatMessages) ? base.chatMessages : [],
+    stuckQuestions: Array.isArray(base.stuckQuestions)
+      ? base.stuckQuestions.map(normalizeStuckItem).filter(Boolean)
+      : []
+  };
+}
+
+let communityState = getAnonRegistry();
+
+function saveCommunityCache() {
+  try {
+    localStorage.setItem(COMMUNITY_CACHE_KEY, JSON.stringify({
+      aliasMap: communityState.aliasMap,
+      nextNum: communityState.nextNum,
+      chatMessages: communityState.chatMessages.slice(-120),
+      stuckQuestions: communityState.stuckQuestions.slice(0, 120)
+    }));
+  } catch {}
+}
+
+function ensureAnonAliasForDevice(devId) {
+  const cleanDev = String(devId || getDeviceId()).trim();
+  if (!communityState.aliasMap[cleanDev]) {
+    communityState.aliasMap[cleanDev] = communityState.nextNum;
+    communityState.nextNum = Number(communityState.nextNum || 1) + 1;
+    saveCommunityCache();
+  }
+  return `user ${communityState.aliasMap[cleanDev]}`;
+}
+
+function syncAliasesFromItems(items) {
+  let changed = false;
+  for (const item of (items || [])) {
+    const dev = String(item?.senderDevId || "").trim();
+    if (dev) {
+      const matchNum = String(item?.anonLabel || "").match(/^user\s+(\d+)$/i);
+      if (matchNum) {
+        const n = Number(matchNum[1]);
+        if (!communityState.aliasMap[dev]) {
+          communityState.aliasMap[dev] = n;
+          changed = true;
+        }
+        if (n >= communityState.nextNum) {
+          communityState.nextNum = n + 1;
+          changed = true;
+        }
+      } else if (!communityState.aliasMap[dev]) {
+        communityState.aliasMap[dev] = communityState.nextNum++;
+        changed = true;
+      }
+    }
+    if (Array.isArray(item?.replies)) {
+      for (const rep of item.replies) {
+        const rDev = String(rep?.senderDevId || "").trim();
+        if (!rDev) continue;
+        const rMatch = String(rep?.anonLabel || "").match(/^user\s+(\d+)$/i);
+        if (rMatch) {
+          const rn = Number(rMatch[1]);
+          if (!communityState.aliasMap[rDev]) {
+            communityState.aliasMap[rDev] = rn;
+            changed = true;
+          }
+          if (rn >= communityState.nextNum) {
+            communityState.nextNum = rn + 1;
+            changed = true;
+          }
+        }
+      }
+    }
+  }
+  if (changed) saveCommunityCache();
 }
 
 function defaultCatalogData() {
@@ -1732,6 +1963,37 @@ function closeOnlineDrawer() {
   render();
 }
 
+function ensurePublicCommunityListener() {
+  if (publicCommunityUnsubscribe) return;
+
+  const unsubChat = onSnapshot(communityChatDocRef, (snap) => {
+    if (!snap.exists()) return;
+    const msgs = Array.isArray(snap.data()?.items) ? snap.data().items : [];
+    communityState.chatMessages = msgs.slice(-120);
+    syncAliasesFromItems(communityState.chatMessages);
+    saveCommunityCache();
+    if (state.view === "community" && state.communityTab === "chat") {
+      render();
+    }
+  }, () => {});
+
+  const unsubStuck = onSnapshot(communityStuckDocRef, (snap) => {
+    if (!snap.exists()) return;
+    const qList = Array.isArray(snap.data()?.items) ? snap.data().items : [];
+    communityState.stuckQuestions = qList.map(normalizeStuckItem).filter(Boolean).slice(0, 120);
+    syncAliasesFromItems(communityState.stuckQuestions);
+    saveCommunityCache();
+    if (state.view === "community" && state.communityTab === "stuck") {
+      render();
+    }
+  }, () => {});
+
+  publicCommunityUnsubscribe = () => {
+    unsubChat();
+    unsubStuck();
+  };
+}
+
 function ensureAdminPresenceListener() {
   if (!isAdmin()) {
     if (presenceUnsubscribe) {
@@ -1801,6 +2063,7 @@ function initOnlinePresence() {
   sendOnlineHeartbeat();
   setInterval(sendOnlineHeartbeat, 35 * 1000);
   ensureAdminPresenceListener();
+  ensurePublicCommunityListener();
 }
 
 function renderOnlineDrawerContent() {
@@ -2154,7 +2417,24 @@ async function initCloudCatalog() {
     setSyncBadge("وضع محلي");
   }
 
+  try {
+    const [chatSnap, stuckSnap] = await Promise.all([
+      getDoc(communityChatDocRef),
+      getDoc(communityStuckDocRef)
+    ]);
+    if (chatSnap.exists() && Array.isArray(chatSnap.data()?.items)) {
+      communityState.chatMessages = chatSnap.data().items.slice(-120);
+      syncAliasesFromItems(communityState.chatMessages);
+    }
+    if (stuckSnap.exists() && Array.isArray(stuckSnap.data()?.items)) {
+      communityState.stuckQuestions = stuckSnap.data().items.map(normalizeStuckItem).filter(Boolean).slice(0, 120);
+      syncAliasesFromItems(communityState.stuckQuestions);
+    }
+    saveCommunityCache();
+  } catch {}
+
   ensureAdminPresenceListener();
+  ensurePublicCommunityListener();
   if (state.view !== "greeting") render();
 
   onSnapshot(catalogDocRef, (docSnap) => {
@@ -2168,6 +2448,7 @@ async function initCloudCatalog() {
         state.view !== "manage" &&
         state.view !== "greeting" &&
         state.view !== "adminAuth" &&
+        state.view !== "community" &&
         !state.editingSlot;
       if (canRenderImmediately) {
         catalogData = {
@@ -2485,6 +2766,20 @@ let state = {
   editQAns: 0,
   editQNote: "",
   editFormError: "",
+  /* حالة المجتمع: الدردشة والأسئلة الواقفة والردود والفلترة */
+  communityTab: "chat",
+  chatInputText: "",
+  chatMsgStatus: "",
+  isSendingChat: false,
+  stuckSubjectId: "",
+  stuckQuestionText: "",
+  stuckNoteText: "",
+  stuckFilterSubject: "all",
+  stuckFilterStatus: "all",
+  stuckSearchText: "",
+  stuckReplyDrafts: {},
+  stuckMsgStatus: "",
+  isSendingStuck: false,
   suggestionText: "",
   suggestionMsg: "",
   isSendingSuggestion: false,
@@ -2509,7 +2804,6 @@ let state = {
   manageSubjectFilter: "",
   slotsExamId: "",
   manageMsg: "",
-  /* حالات طي وفتح الأقسام بسهم في لوحة الإدارة */
   collapseAnnouncement: false,
   collapseVideos: true,
   collapsePdfs: true,
@@ -2614,6 +2908,252 @@ function startGreetingTypewriter(userName, targetView) {
 function continueFromGreeting() {
   clearGreetingTimer();
   state.view = state.nextViewAfterGreeting || "home";
+  render();
+}
+
+/* ====== إجراءات قسم المجتمع (الدردشة والأسئلة الواقفة والردود) ====== */
+function openCommunity(tab = "chat") {
+  state.communityTab = tab === "stuck" ? "stuck" : "chat";
+  state.chatMsgStatus = "";
+  state.stuckMsgStatus = "";
+  const subjects = getSubjectsData(false, false);
+  if (!state.stuckSubjectId && subjects.length) {
+    state.stuckSubjectId = subjects[0].id;
+  }
+  ensurePublicCommunityListener();
+  state.view = "community";
+  render();
+}
+
+function switchCommunityTab(tab) {
+  state.communityTab = tab === "stuck" ? "stuck" : "chat";
+  state.chatMsgStatus = "";
+  state.stuckMsgStatus = "";
+  render();
+}
+
+async function sendCommunityChatMessage() {
+  const inputEl = document.getElementById("communityChatInput");
+  const text = ((inputEl ? inputEl.value : state.chatInputText) || "").trim();
+  state.chatInputText = text;
+
+  if (!text) {
+    state.chatMsgStatus = "اكتب رسالتك أولاً قبل الإرسال.";
+    render();
+    return;
+  }
+
+  const devId = getDeviceId();
+  const anonLabel = ensureAnonAliasForDevice(devId);
+  const msgObj = {
+    id: "chat_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+    anonLabel,
+    senderDevId: devId,
+    text,
+    createdAt: new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })
+  };
+
+  state.isSendingChat = true;
+  state.chatMsgStatus = "";
+  render();
+
+  const nextList = [...communityState.chatMessages, msgObj].slice(-120);
+  communityState.chatMessages = nextList;
+  state.chatInputText = "";
+  saveCommunityCache();
+
+  try {
+    const snap = await getDoc(communityChatDocRef);
+    const existing = snap.exists() && Array.isArray(snap.data()?.items) ? snap.data().items : [];
+    const updated = [...existing, msgObj].slice(-120);
+    await setDoc(communityChatDocRef, { items: updated }, { merge: true });
+    communityState.chatMessages = updated;
+    saveCommunityCache();
+    setSyncBadge("متصل بالسحابة ✓");
+  } catch {
+    setSyncBadge("سحابي");
+  }
+
+  state.isSendingChat = false;
+  render();
+}
+
+async function deleteCommunityChatMessage(msgId) {
+  if (!msgId) return;
+  const target = communityState.chatMessages.find(m => m.id === msgId);
+  const canDelete = isAdmin() || (target && target.senderDevId === getDeviceId());
+  if (!canDelete) return;
+
+  const nextList = communityState.chatMessages.filter(m => m.id !== msgId);
+  communityState.chatMessages = nextList;
+  saveCommunityCache();
+
+  try {
+    await setDoc(communityChatDocRef, { items: nextList }, { merge: true });
+  } catch {}
+  render();
+}
+
+async function submitStuckQuestion() {
+  const subjSelect = document.getElementById("stuckSubjectSelect");
+  const qEl = document.getElementById("stuckQuestionInput");
+  const noteEl = document.getElementById("stuckNoteInput");
+
+  const subjId = ((subjSelect ? subjSelect.value : state.stuckSubjectId) || "").trim();
+  const qText = ((qEl ? qEl.value : state.stuckQuestionText) || "").trim();
+  const noteText = ((noteEl ? noteEl.value : state.stuckNoteText) || "").trim();
+
+  state.stuckSubjectId = subjId;
+  state.stuckQuestionText = qText;
+  state.stuckNoteText = noteText;
+
+  if (!qText) {
+    state.stuckMsgStatus = "اكتب نص السؤال أو الجزئية اللي واقفة معاك أولاً.";
+    render();
+    return;
+  }
+
+  const subj = getSubjectById(subjId, false, false) || getSubjectsData(false, false)[0];
+  const devId = getDeviceId();
+  const anonLabel = ensureAnonAliasForDevice(devId);
+
+  const stuckObj = {
+    id: "stuck_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+    anonLabel,
+    senderDevId: devId,
+    subjectId: subj ? subj.id : "general",
+    subjectTitle: subj ? subj.title : "عام",
+    questionText: qText,
+    noteText,
+    solved: false,
+    replies: [],
+    createdAt: new Date().toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" })
+  };
+
+  state.isSendingStuck = true;
+  state.stuckMsgStatus = "";
+  render();
+
+  const nextList = [stuckObj, ...communityState.stuckQuestions].slice(0, 120);
+  communityState.stuckQuestions = nextList;
+  state.stuckQuestionText = "";
+  state.stuckNoteText = "";
+  saveCommunityCache();
+
+  try {
+    const snap = await getDoc(communityStuckDocRef);
+    const existing = snap.exists() && Array.isArray(snap.data()?.items)
+      ? snap.data().items.map(normalizeStuckItem).filter(Boolean)
+      : [];
+    const updated = [stuckObj, ...existing].slice(0, 120);
+    await setDoc(communityStuckDocRef, { items: updated }, { merge: true });
+    communityState.stuckQuestions = updated;
+    saveCommunityCache();
+    setSyncBadge("متصل بالسحابة ✓");
+  } catch {
+    setSyncBadge("سحابي");
+  }
+
+  state.isSendingStuck = false;
+  state.stuckMsgStatus = `تم نشر سؤالك باسم ${anonLabel} في خانة الأسئلة الواقفة.`;
+  render();
+}
+
+async function addStuckReply(stuckId) {
+  if (!stuckId) return;
+  const inputEl = document.getElementById(`stuckReplyInput_${stuckId}`);
+  const text = ((inputEl ? inputEl.value : state.stuckReplyDrafts[stuckId]) || "").trim();
+  if (!text) {
+    state.stuckMsgStatus = "اكتب ردك أو الحل المقترح أولاً.";
+    render();
+    return;
+  }
+
+  const devId = getDeviceId();
+  const anonLabel = ensureAnonAliasForDevice(devId);
+  const replyObj = {
+    id: "rep_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+    anonLabel,
+    senderDevId: devId,
+    text,
+    createdAt: new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })
+  };
+
+  delete state.stuckReplyDrafts[stuckId];
+  state.stuckMsgStatus = "";
+
+  const nextList = communityState.stuckQuestions.map(item => {
+    if (item.id !== stuckId) return item;
+    const existingReplies = Array.isArray(item.replies) ? item.replies : [];
+    return { ...item, replies: [...existingReplies, replyObj] };
+  });
+
+  communityState.stuckQuestions = nextList;
+  saveCommunityCache();
+
+  try {
+    await setDoc(communityStuckDocRef, { items: nextList }, { merge: true });
+    setSyncBadge("متصل بالسحابة ✓");
+  } catch {}
+  render();
+}
+
+async function deleteStuckReply(stuckId, replyId) {
+  if (!stuckId || !replyId) return;
+  const targetQ = communityState.stuckQuestions.find(q => q.id === stuckId);
+  const targetR = targetQ && Array.isArray(targetQ.replies)
+    ? targetQ.replies.find(r => r.id === replyId)
+    : null;
+  const canDelete = isAdmin() || (targetR && targetR.senderDevId === getDeviceId());
+  if (!canDelete) return;
+
+  const nextList = communityState.stuckQuestions.map(item => {
+    if (item.id !== stuckId) return item;
+    return {
+      ...item,
+      replies: (item.replies || []).filter(r => r.id !== replyId)
+    };
+  });
+
+  communityState.stuckQuestions = nextList;
+  saveCommunityCache();
+
+  try {
+    await setDoc(communityStuckDocRef, { items: nextList }, { merge: true });
+  } catch {}
+  render();
+}
+
+async function toggleStuckSolved(stuckId) {
+  if (!stuckId) return;
+  const nextList = communityState.stuckQuestions.map(item =>
+    item.id === stuckId ? { ...item, solved: !item.solved } : item
+  );
+  communityState.stuckQuestions = nextList;
+  saveCommunityCache();
+
+  try {
+    await setDoc(communityStuckDocRef, { items: nextList }, { merge: true });
+  } catch {}
+  render();
+}
+
+async function deleteStuckQuestion(stuckId) {
+  if (!stuckId) return;
+  const target = communityState.stuckQuestions.find(q => q.id === stuckId);
+  const canDelete = isAdmin() || (target && target.senderDevId === getDeviceId());
+  if (!canDelete) return;
+
+  const ok = await openConfirmModal("هل تريد حذف هذا السؤال الواقف؟", "حذف السؤال", "حذف");
+  if (!ok) return;
+
+  const nextList = communityState.stuckQuestions.filter(q => q.id !== stuckId);
+  communityState.stuckQuestions = nextList;
+  saveCommunityCache();
+
+  try {
+    await setDoc(communityStuckDocRef, { items: nextList }, { merge: true });
+  } catch {}
   render();
 }
 
@@ -2744,6 +3284,7 @@ function initDefaultView() {
     if (!state.newExamSubjectId) state.newExamSubjectId = subjects[0].id;
     if (!state.videoSubjectId) state.videoSubjectId = subjects[0].id;
     if (!state.pdfSubjectId) state.pdfSubjectId = subjects[0].id;
+    if (!state.stuckSubjectId) state.stuckSubjectId = subjects[0].id;
     if (!state.manageSubjectFilter) {
       state.manageSubjectFilter = subjects[0].id;
       state.slotsExamId = subjects[0].exams[0] ? subjects[0].exams[0].id : "";
@@ -2787,9 +3328,11 @@ async function submitUserName() {
 
   try {
     setUserName(clean);
+    ensureAnonAliasForDevice(getDeviceId());
     await recordVisitorEntry(clean);
     await sendOnlineHeartbeat();
     ensureAdminPresenceListener();
+    ensurePublicCommunityListener();
 
     state.isSubmittingName = false;
     startGreetingTypewriter(clean, "home");
@@ -4414,6 +4957,268 @@ function renderGreetingScreen() {
   `;
 }
 
+function renderCommunityPage() {
+  const myDev = getDeviceId();
+  const myAlias = ensureAnonAliasForDevice(myDev);
+  const subjects = getSubjectsData(false, false);
+  const isChat = state.communityTab !== "stuck";
+
+  const searchQ = (state.stuckSearchText || "").trim().toLowerCase();
+  const filteredStuck = communityState.stuckQuestions.filter(q => {
+    if (state.stuckFilterSubject !== "all" && q.subjectId !== state.stuckFilterSubject) return false;
+    if (state.stuckFilterStatus === "solved" && !q.solved) return false;
+    if (state.stuckFilterStatus === "unsolved" && q.solved) return false;
+    if (searchQ) {
+      const inQ = String(q.questionText || "").toLowerCase().includes(searchQ);
+      const inNote = String(q.noteText || "").toLowerCase().includes(searchQ);
+      const inSubj = String(q.subjectTitle || "").toLowerCase().includes(searchQ);
+      const inReplies = Array.isArray(q.replies) && q.replies.some(r => String(r.text || "").toLowerCase().includes(searchQ));
+      if (!inQ && !inNote && !inSubj && !inReplies) return false;
+    }
+    return true;
+  });
+
+  return `
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <h2>👥 مجتمع المنصة</h2>
+          <p style="font-size:13px; color:var(--muted); margin-top:4px;">
+            هويتك الظاهرة للجميع هي <span class="anon-tag">${escapeHTML(myAlias)}</span> — أسماء المستخدمين الحقيقية لا تظهر مطلقًا.
+          </p>
+        </div>
+        <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع للرئيسية</button>
+      </div>
+
+      <div class="community-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected="${isChat ? "true" : "false"}"
+          class="community-tab-btn ${isChat ? "active" : ""}"
+          onclick="switchCommunityTab('chat')"
+        >
+          💬 الدردشة (${communityState.chatMessages.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected="${!isChat ? "true" : "false"}"
+          class="community-tab-btn ${!isChat ? "active" : ""}"
+          onclick="switchCommunityTab('stuck')"
+        >
+          ❓ أسئلة واقفة (${communityState.stuckQuestions.length})
+        </button>
+      </div>
+
+      ${isChat ? `
+        ${state.chatMsgStatus ? `<div class="status-box">${escapeHTML(state.chatMsgStatus)}</div>` : ""}
+
+        <div class="chat-feed-box">
+          ${communityState.chatMessages.length === 0 ? `
+            <div class="empty-msg">لا توجد رسائل في الدردشة بعد. ابدأ أول رسالة مع زملائك!</div>
+          ` : communityState.chatMessages.map(m => {
+            const isMine = m.senderDevId === myDev;
+            const canDelete = isAdmin() || isMine;
+            return `
+              <div class="chat-msg-card ${isMine ? "mine" : ""}">
+                <div class="chat-msg-meta">
+                  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <span class="anon-tag">${escapeHTML(m.anonLabel || "user")}</span>
+                    ${isMine ? `<span class="badge">أنت</span>` : ""}
+                  </div>
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <span style="color:var(--muted);">${escapeHTML(m.createdAt || "")}</span>
+                    ${canDelete ? `
+                      <button
+                        type="button"
+                        class="btn-danger-outline"
+                        style="width:auto; padding:2px 8px; font-size:11px;"
+                        onclick="deleteCommunityChatMessage('${escapeHTML(m.id)}')"
+                      >
+                        حذف
+                      </button>
+                    ` : ""}
+                  </div>
+                </div>
+                <div class="chat-msg-text">${escapeHTML(m.text)}</div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+
+        <div class="field">
+          <textarea
+            id="communityChatInput"
+            rows="2"
+            placeholder="اكتب رسالتك هنا (ستظهر باسم ${escapeHTML(myAlias)})..."
+            oninput="state.chatInputText = this.value; state.chatMsgStatus = '';"
+            onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); sendCommunityChatMessage(); }"
+          >${escapeHTML(state.chatInputText)}</textarea>
+        </div>
+        <button type="button" ${state.isSendingChat ? "disabled" : ""} onclick="sendCommunityChatMessage()">
+          ${state.isSendingChat ? "جاري الإرسال..." : "إرسال في الدردشة"}
+        </button>
+      ` : `
+        ${state.stuckMsgStatus ? `<div class="status-box">${escapeHTML(state.stuckMsgStatus)}</div>` : ""}
+
+        <div class="draft-card" style="margin-bottom:18px;">
+          <h3 style="color:var(--sub-heading); margin-bottom:10px;">ابعت سؤال واقف معاك</h3>
+          <div class="field">
+            <label>المادة</label>
+            <select id="stuckSubjectSelect" style="width:100%;" onchange="state.stuckSubjectId = this.value;">
+              ${subjects.map(s => `
+                <option value="${escapeHTML(s.id)}" ${state.stuckSubjectId === s.id ? "selected" : ""}>${escapeHTML(s.emoji)} ${escapeHTML(s.title)}</option>
+              `).join("")}
+            </select>
+          </div>
+          <div class="field">
+            <label>نص السؤال أو النقطة اللي واقفة معاك</label>
+            <textarea
+              id="stuckQuestionInput"
+              rows="3"
+              placeholder="اكتب السؤال أو الجزئية اللي محتاج فيها مساعدة..."
+              oninput="state.stuckQuestionText = this.value; state.stuckMsgStatus = '';"
+            >${escapeHTML(state.stuckQuestionText)}</textarea>
+          </div>
+          <div class="field">
+            <label>ملاحظة أو اختيارات أو ليه وقفت معاك؟ (اختياري)</label>
+            <input
+              id="stuckNoteInput"
+              type="text"
+              placeholder="مثال: محتار بين الاختيار أ والاختيار ب..."
+              value="${escapeHTML(state.stuckNoteText)}"
+              oninput="state.stuckNoteText = this.value;"
+            >
+          </div>
+          <button type="button" class="btn-success" ${state.isSendingStuck ? "disabled" : ""} onclick="submitStuckQuestion()">
+            ${state.isSendingStuck ? "جاري النشر..." : `نشر السؤال الواقف باسم ${escapeHTML(myAlias)}`}
+          </button>
+        </div>
+
+        <div class="filters">
+          <input
+            type="search"
+            placeholder="ابحث في الأسئلة الواقفة أو الردود..."
+            value="${escapeHTML(state.stuckSearchText)}"
+            oninput="state.stuckSearchText = this.value; render();"
+          >
+          <select onchange="state.stuckFilterSubject = this.value; render();">
+            <option value="all" ${state.stuckFilterSubject === "all" ? "selected" : ""}>كل المواد</option>
+            ${subjects.map(s => `
+              <option value="${escapeHTML(s.id)}" ${state.stuckFilterSubject === s.id ? "selected" : ""}>${escapeHTML(s.emoji)} ${escapeHTML(s.title)}</option>
+            `).join("")}
+          </select>
+          <select onchange="state.stuckFilterStatus = this.value; render();">
+            <option value="all" ${state.stuckFilterStatus === "all" ? "selected" : ""}>كل الحالات (${communityState.stuckQuestions.length})</option>
+            <option value="unsolved" ${state.stuckFilterStatus === "unsolved" ? "selected" : ""}>محتاج مساعدة</option>
+            <option value="solved" ${state.stuckFilterStatus === "solved" ? "selected" : ""}>تم الحل ✓</option>
+          </select>
+        </div>
+
+        ${filteredStuck.length === 0 ? `
+          <div class="empty-msg">لا توجد أسئلة واقفة مطابقة للبحث أو الفلترة الحالية.</div>
+        ` : filteredStuck.map(item => {
+          const canDelete = isAdmin() || item.senderDevId === myDev;
+          const replies = Array.isArray(item.replies) ? item.replies : [];
+          const replyDraftVal = state.stuckReplyDrafts[item.id] || "";
+          return `
+            <div class="stuck-card ${item.solved ? "solved" : ""}">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <span class="anon-tag">${escapeHTML(item.anonLabel || "user")}</span>
+                  <span class="badge">${escapeHTML(item.subjectTitle || "مادة")}</span>
+                  <span class="badge ${item.solved ? "badge-live" : "badge-draft"}">
+                    ${item.solved ? "تم الحل ✓" : "محتاج مساعدة"}
+                  </span>
+                </div>
+                <span style="font-size:12px; color:var(--muted);">${escapeHTML(item.createdAt || "")}</span>
+              </div>
+
+              <div class="bank-q" style="margin:6px 0 8px;">${escapeHTML(item.questionText)}</div>
+              ${item.noteText ? `
+                <div style="font-size:13px; color:var(--muted); margin-bottom:10px; line-height:1.6;">
+                  💡 ${escapeHTML(item.noteText)}
+                </div>
+              ` : ""}
+
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button
+                  type="button"
+                  class="${item.solved ? "btn-secondary" : "btn-success"}"
+                  style="width:auto; padding:6px 12px; font-size:12px;"
+                  onclick="toggleStuckSolved('${escapeHTML(item.id)}')"
+                >
+                  ${item.solved ? "إعادة فتح السؤال" : "تحديد كـ تم الحل ✓"}
+                </button>
+                ${canDelete ? `
+                  <button
+                    type="button"
+                    class="btn-danger-outline"
+                    style="width:auto; padding:6px 12px; font-size:12px;"
+                    onclick="deleteStuckQuestion('${escapeHTML(item.id)}')"
+                  >
+                    حذف السؤال
+                  </button>
+                ` : ""}
+              </div>
+
+              <div class="stuck-replies-box">
+                <div style="font-size:12.5px; font-weight:800; color:var(--sub-heading); margin-bottom:8px;">
+                  💬 الردود والحلول المقترحة (${replies.length})
+                </div>
+
+                ${replies.map(r => {
+                  const canDelReply = isAdmin() || r.senderDevId === myDev;
+                  return `
+                    <div class="stuck-reply-item">
+                      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+                        <span class="anon-tag">${escapeHTML(r.anonLabel || "user")}</span>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                          <span style="font-size:11.5px; color:var(--muted);">${escapeHTML(r.createdAt || "")}</span>
+                          ${canDelReply ? `
+                            <button
+                              type="button"
+                              class="btn-danger-outline"
+                              style="width:auto; padding:2px 7px; font-size:11px;"
+                              onclick="deleteStuckReply('${escapeHTML(item.id)}', '${escapeHTML(r.id)}')"
+                            >
+                              حذف
+                            </button>
+                          ` : ""}
+                        </div>
+                      </div>
+                      <div style="font-size:13.5px; line-height:1.65; color:var(--text-strong); white-space:pre-wrap;">${escapeHTML(r.text)}</div>
+                    </div>
+                  `;
+                }).join("")}
+
+                <div class="stuck-reply-form">
+                  <input
+                    id="stuckReplyInput_${escapeHTML(item.id)}"
+                    type="text"
+                    placeholder="اكتب ردك أو توضيحك باسم ${escapeHTML(myAlias)}..."
+                    value="${escapeHTML(replyDraftVal)}"
+                    oninput="state.stuckReplyDrafts['${escapeHTML(item.id)}'] = this.value;"
+                    onkeydown="if(event.key==='Enter'){ event.preventDefault(); addStuckReply('${escapeHTML(item.id)}'); }"
+                  >
+                  <button
+                    type="button"
+                    style="width:auto; padding:8px 14px; font-size:12.5px;"
+                    onclick="addStuckReply('${escapeHTML(item.id)}')"
+                  >
+                    إرسال رد
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      `}
+    </div>
+  `;
+}
+
 function renderHome() {
   const subjects = getSubjectsData(false, false);
   const userName = getUserName();
@@ -4497,6 +5302,13 @@ function renderHome() {
     <h2 class="section-title">${adminActive ? "⚙️ إدارة المنصة والخدمات" : "📌 خدمات المنصة"}</h2>
 
     <section class="grid">
+      <div class="card">
+        <div class="emoji">👥</div>
+        <h3>مجتمع المستخدمين</h3>
+        <p>دردشة عامة مع الطلاب والأسئلة الواقفة والردود بهوية مجهولة (user 1، user 2...).</p>
+        <button onclick="openCommunity('chat')">دخول المجتمع</button>
+      </div>
+
       ${adminActive ? `
         <div class="card">
           <div class="emoji">🛠️</div>
@@ -5430,59 +6242,59 @@ function renderImport() {
                   ${state.selectedDraftIndices.includes(idx) ? "checked" : ""}
                   onchange="toggleDraftSelection(${idx}, this.checked)"
                 >
-                <span class="badge">سؤال ${idx + 1} • ${d.type === "tf" ? "صح / خطأ" : "اختيار من متعدد"}</span>
+                <span class="badge">سؤال ${idx + 1}</span>
               </div>
-              ${d.type === "mcq" && d.options.length < 6 ? `
-                <button class="btn-secondary" style="width:auto; padding:5px 11px; font-size:12px;" onclick="addDraftOption(${idx})">
-                  + إضافة اختيار
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="btn-secondary" style="width:auto; padding:5px 10px; font-size:12px;" onclick="toggleDraftType(${idx})">
+                  ${d.type === "tf" ? "تحويل لاختياري" : "تحويل لصح/خطأ"}
                 </button>
-              ` : ""}
+                ${d.type === "mcq" ? `
+                  <button type="button" class="btn-secondary" style="width:auto; padding:5px 10px; font-size:12px;" onclick="addDraftOption(${idx})">+ اختيار</button>
+                ` : ""}
+                <button type="button" class="btn-danger-outline" style="width:auto; padding:5px 10px; font-size:12px;" onclick="deleteSingleDraft(${idx}); render();">حذف</button>
+              </div>
             </div>
             <div class="field">
               <label>نص السؤال:</label>
               <input type="text" value="${escapeHTML(d.q)}" oninput="state.drafts[${idx}].q = this.value;">
             </div>
-            <div class="form-grid">
-              ${d.options.map((opt, oIdx) => `
-                <div class="field">
-                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                    <label style="margin-bottom:0;">اختيار ${oIdx + 1}:</label>
-                    ${d.type === "mcq" && d.options.length > 2 ? `
-                      <button type="button" class="btn-danger-outline" style="width:auto; padding:2px 8px; font-size:11px;" onclick="removeDraftOption(${idx}, ${oIdx})">حذف</button>
-                    ` : ""}
+            ${d.type === "mcq" ? `
+              <div class="form-grid">
+                ${d.options.map((opt, oIdx) => `
+                  <div class="field">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+                      <label style="margin-bottom:0;">اختيار ${oIdx + 1}</label>
+                      ${d.options.length > 2 ? `
+                        <button type="button" class="btn-danger-outline" style="width:auto; padding:2px 7px; font-size:11px;" onclick="removeDraftOption(${idx}, ${oIdx})">حذف</button>
+                      ` : ""}
+                    </div>
+                    <input type="text" value="${escapeHTML(opt)}" oninput="state.drafts[${idx}].options[${oIdx}] = this.value;">
                   </div>
-                  <input type="text" value="${escapeHTML(opt)}" oninput="state.drafts[${idx}].options[${oIdx}] = this.value;">
-                </div>
-              `).join("")}
-            </div>
+                `).join("")}
+              </div>
+            ` : ""}
             <div class="form-grid">
               <div class="field">
                 <label>الإجابة الصحيحة:</label>
                 <select style="width:100%;" onchange="state.drafts[${idx}].answer = Number(this.value);">
                   ${d.options.map((opt, oIdx) => `
-                    <option value="${oIdx}" ${d.answer === oIdx ? "selected" : ""}>الاختيار ${oIdx + 1}: ${escapeHTML(opt)}</option>
+                    <option value="${oIdx}" ${Number(d.answer) === oIdx ? "selected" : ""}>${escapeHTML(opt)}</option>
                   `).join("")}
                 </select>
               </div>
               <div class="field">
-                <label>شرح / ملاحظة (اختياري):</label>
+                <label>ملاحظة / شرح:</label>
                 <input type="text" value="${escapeHTML(d.note || "")}" oninput="state.drafts[${idx}].note = this.value;">
               </div>
             </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button class="btn-success" style="width:auto; padding:9px 16px;" onclick="saveDraftToSubject(${idx})">حفظ في خانة</button>
-              <button class="btn-secondary" style="width:auto; padding:9px 14px;" onclick="toggleDraftType(${idx})">
-                تبديل النوع (${d.type === "tf" ? "صح/خطأ ← اختياري" : "اختياري ← صح/خطأ"})
-              </button>
-              <button class="btn-danger-outline" style="width:auto; padding:9px 14px;" onclick="deleteSingleDraft(${idx}); render();">حذف المسودة</button>
-            </div>
+            <button class="btn-success" onclick="saveDraftToSubject(${idx})">حفظ في خانة بالامتحان</button>
           </div>
         `).join("")}
       ` : ""}
 
       <hr style="margin:22px 0; border:none; border-top:1px solid var(--border);">
 
-      <h3 style="margin-bottom:12px; color:var(--sub-heading);">أو أضف سؤالاً فرديًا مباشرًا:</h3>
+      <h3 style="margin-bottom:12px; color:var(--sub-heading);">أو أضف سؤالاً يدويًا مباشرة:</h3>
 
       <div class="field">
         <label>نوع السؤال:</label>
@@ -5494,7 +6306,7 @@ function renderImport() {
 
       <div class="field">
         <label>نص السؤال:</label>
-        <input id="manualQTextInput" type="text" placeholder="اكتب أو الصق السؤال هنا..." value="${escapeHTML(state.qText)}" oninput="state.qText = this.value;">
+        <input id="manualQTextInput" type="text" value="${escapeHTML(state.qText)}" oninput="state.qText = this.value;">
       </div>
 
       <div id="manualQuestionFieldsBox">
@@ -5502,11 +6314,11 @@ function renderImport() {
       </div>
 
       <div class="field">
-        <label>شرح / ملاحظة بعد الحل (اختياري):</label>
-        <input id="manualQNoteInput" type="text" placeholder="مثال: السبب لأن..." value="${escapeHTML(state.qNote)}" oninput="state.qNote = this.value;">
+        <label>ملاحظة / شرح (اختياري):</label>
+        <input id="manualQNoteInput" type="text" value="${escapeHTML(state.qNote)}" oninput="state.qNote = this.value;">
       </div>
 
-      <button type="button" onclick="addManualQuestionFromForm()">إضافة السؤال في الخانة</button>
+      <button type="button" onclick="addManualQuestionFromForm()">إضافة السؤال وتوزيعه</button>
     </div>
   `;
 }
@@ -5521,94 +6333,78 @@ function renderExam() {
   const qs = state.sessionQuestions.length ? state.sessionQuestions : (exam ? exam.questions : []);
   if (!subj || !exam || !qs.length) return renderHome();
 
-  const qItem = qs[state.currentIndex];
+  const q = qs[state.currentIndex];
   const selected = state.answers[state.currentIndex];
   const answeredCount = Object.keys(state.answers).length;
-  const percentDone = Math.round((answeredCount / qs.length) * 100);
-  const firstUnansweredIdx = qs.findIndex((_, i) => state.answers[i] === undefined);
-  const isLast = state.currentIndex === qs.length - 1;
+  const percentAnswered = Math.round((answeredCount / qs.length) * 100);
+  const hasUnanswered = answeredCount < qs.length;
 
   return `
     <div class="panel">
       <div class="panel-header">
         <div>
-          <span class="badge ${isMistakesReview ? "badge-danger" : ""}">${escapeHTML(subj.title)}</span>
-          <h2 style="margin-top:8px; color:var(--sub-heading);">${escapeHTML(exam.title)}</h2>
+          <span class="badge">${escapeHTML(subj.title)} — ${escapeHTML(exam.title)}</span>
+          <h2 style="margin-top:8px;">سؤال ${state.currentIndex + 1} من ${qs.length}</h2>
         </div>
-        <div style="text-align:left; font-size:13px; color:var(--muted);">
-          <div>سؤال ${state.currentIndex + 1} من ${qs.length}</div>
-          <div>تمت الإجابة على ${answeredCount} من ${qs.length}</div>
-          <div style="color:var(--primary); font-weight:700;">الوقت: مفتوح (بدون مؤقت)</div>
-        </div>
+        <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">خروج</button>
       </div>
 
       <div class="progress-wrap">
         <div class="progress-meta">
-          <span>نسبة الإنجاز: ${percentDone}%</span>
-          ${firstUnansweredIdx !== -1 ? `
-            <button type="button" class="btn-secondary" style="width:auto; padding:4px 10px; font-size:12px;" onclick="jumpToFirstUnanswered()">
-              أول سؤال لم يُحل (رقم ${firstUnansweredIdx + 1})
-            </button>
-          ` : `<span style="color:#16a34a; font-weight:700;">تمت إجابة كل الأسئلة</span>`}
+          <span>تمت إجابة ${answeredCount} من ${qs.length} سؤال (${percentAnswered}%)</span>
+          <span>${hasUnanswered ? `متبقي ${qs.length - answeredCount} سؤال` : "اكتملت الإجابات ✓"}</span>
         </div>
         <div class="progress-track">
-          <div class="progress-fill" style="width:${percentDone}%;"></div>
+          <div class="progress-fill" style="width:${percentAnswered}%;"></div>
         </div>
       </div>
 
       <div class="q-navigator">
         ${qs.map((_, idx) => {
           const isCurrent = idx === state.currentIndex;
-          const isAnswered = state.answers[idx] !== undefined;
-          const cls = isCurrent ? "current" : (isAnswered ? "answered" : "");
-          return `<button type="button" class="q-dot ${cls}" onclick="goToQuestion(${idx})">${idx + 1}</button>`;
+          const isAns = state.answers[idx] !== undefined;
+          const cls = isCurrent ? "q-dot current" : (isAns ? "q-dot answered" : "q-dot");
+          return `<button type="button" class="${cls}" onclick="goToQuestion(${idx})">${idx + 1}</button>`;
         }).join("")}
       </div>
 
       <div class="question-box">
-        <div class="question-text">${escapeHTML(qItem.q)}</div>
+        <div class="question-text">${escapeHTML(q.q)}</div>
         <div class="options">
-          ${qItem.options.map((opt, idx) => `
-            <label class="option-label ${selected === idx ? "selected" : ""}">
-              <input
-                type="radio"
-                name="q_${state.currentIndex}"
-                ${selected === idx ? "checked" : ""}
-                onchange="selectAnswer(${state.currentIndex}, ${idx})"
-              >
-              <span>${escapeHTML(opt)}</span>
-            </label>
-          `).join("")}
+          ${q.options.map((opt, idx) => {
+            const checked = selected === idx;
+            return `
+              <label class="option-label ${checked ? "selected" : ""}">
+                <input
+                  type="radio"
+                  name="q_${state.currentIndex}"
+                  ${checked ? "checked" : ""}
+                  onchange="selectAnswer(${state.currentIndex}, ${idx})"
+                >
+                <span>${escapeHTML(opt)}</span>
+              </label>
+            `;
+          }).join("")}
         </div>
-        ${selected !== undefined ? `
-          <div style="margin-top:10px;">
-            <button
-              type="button"
-              class="btn-secondary"
-              style="width:auto; padding:6px 12px; font-size:12px;"
-              onclick="clearCurrentQuestionAnswer()"
-            >
-              مسح الإجابة المختارة
-            </button>
-          </div>
-        ` : ""}
       </div>
 
       <div class="nav-actions">
-        <button class="btn-secondary" onclick="prevQuestion()" ${state.currentIndex === 0 ? "disabled" : ""}>
-          السابق
-        </button>
-        ${!isLast
+        <button class="btn-secondary" ${state.currentIndex === 0 ? "disabled" : ""} onclick="prevQuestion()">السابق</button>
+        ${selected !== undefined ? `
+          <button type="button" class="btn-secondary" onclick="clearCurrentQuestionAnswer()">مسح الإجابة</button>
+        ` : ""}
+        ${hasUnanswered ? `
+          <button type="button" class="btn-secondary" onclick="jumpToFirstUnanswered()">أول سؤال غير محلول</button>
+        ` : ""}
+        ${state.currentIndex < qs.length - 1
           ? `<button onclick="nextQuestion()">التالي</button>`
-          : `<button onclick="finishExam()">إنهاء وعرض النتيجة</button>`
+          : `<button class="btn-success" onclick="finishExam()">إنهاء وعرض النتيجة</button>`
         }
       </div>
 
-      ${!isLast ? `
-        <div style="margin-top:12px; text-align:center;">
-          <button class="btn-secondary" style="width:auto; padding:8px 16px; font-size:13px;" onclick="finishExam()">
-            إنهاء الامتحان الآن
-          </button>
+      ${state.currentIndex < qs.length - 1 ? `
+        <div style="margin-top:12px;">
+          <button class="btn-success" onclick="finishExam()">إنهاء الامتحان الآن وعرض النتيجة</button>
         </div>
       ` : ""}
     </div>
@@ -5616,125 +6412,130 @@ function renderExam() {
 }
 
 function renderResult() {
-  const res = state.lastResult;
-  if (!res) return renderHome();
-
-  const wrongCount = res.details.filter(d => !d.isCorrect).length;
+  const r = state.lastResult;
+  if (!r) return renderHome();
 
   return `
     <div class="panel">
       <div class="result-summary">
-        <span class="badge">${escapeHTML(res.subjectTitle)}</span>
-        <h2 style="margin-top:10px; color:var(--text-strong);">نتيجة الامتحان${res.studentName ? ` — ${escapeHTML(res.studentName)}` : ""}</h2>
-        <div class="score-big">${res.score} / ${res.total}</div>
-        <div style="font-size:16px; font-weight:700; color:var(--text);">النسبة: ${res.percent}%</div>
-        ${wrongCount > 0 ? `
-          <div style="margin-top:10px; font-size:13px; color:#b91c1c; font-weight:700;">
-            تم حفظ الـ ${wrongCount} سؤال التي أخطأت فيها تلقائيًا في قسم «أخطائي السابقة» لمراجعتها.
-          </div>
+        <span class="badge">${escapeHTML(r.subjectTitle)} — ${escapeHTML(r.examTitle)}</span>
+        <div class="score-big">${r.score} / ${r.total}</div>
+        <div style="font-size:18px; font-weight:700;">النسبة: ${r.percent}%</div>
+        <p style="color:var(--muted); font-size:13px; margin-top:6px;">
+          الطالب: ${escapeHTML(r.studentName)} • ${escapeHTML(r.date)}
+        </p>
+        ${r.isMistakesReview ? `
+          <p style="color:#16a34a; font-size:13px; font-weight:700; margin-top:6px;">
+            تم تحديث قائمة أخطائك تلقائيًا بناءً على إجاباتك الصحيحة في هذه المراجعة.
+          </p>
         ` : ""}
       </div>
 
-      <h3 style="margin-bottom:14px; color:var(--text-strong);">مراجعة الإجابات:</h3>
+      <h3 style="margin-bottom:14px; color:var(--sub-heading);">مراجعة الأسئلة:</h3>
 
-      ${res.details.map((d, idx) => {
-        const userText = d.userAns !== null ? d.options[d.userAns] : "لم يتم اختيار إجابة";
-        const correctText = d.options[d.correctAns];
-        return `
-          <div class="review-card ${d.isCorrect ? "correct" : "wrong"}">
-            <div style="font-weight:700; margin-bottom:6px;">
-              ${d.isCorrect ? "✅" : "❌"} السؤال ${idx + 1}: ${escapeHTML(d.q)}
-            </div>
-            <div style="font-size:13px; margin-bottom:4px;">
-              <strong>إجابتك:</strong> ${escapeHTML(userText)}
-            </div>
-            ${!d.isCorrect ? `
-              <div style="font-size:13px; color:#166534; margin-bottom:4px;">
-                <strong>الإجابة الصحيحة:</strong> ${escapeHTML(correctText)}
-              </div>
-            ` : ""}
-            ${d.note ? `<div style="font-size:12px; color:#475569; margin-top:6px;">💡 ${escapeHTML(d.note)}</div>` : ""}
+      ${r.details.map((d, idx) => `
+        <div class="review-card ${d.isCorrect ? "correct" : "wrong"}">
+          <div style="font-weight:700; margin-bottom:8px;">
+            ${idx + 1}. ${escapeHTML(d.q)}
           </div>
-        `;
-      }).join("")}
+          <div style="font-size:13px; margin-bottom:4px;">
+            إجابتك: <strong>${d.userAns !== null ? escapeHTML(d.options[d.userAns]) : "لم يتم الاختيار"}</strong>
+          </div>
+          <div style="font-size:13px;">
+            الإجابة الصحيحة: <strong>${escapeHTML(d.options[d.correctAns])}</strong>
+          </div>
+          ${d.note ? `<div class="answer-box">💡 ${escapeHTML(d.note)}</div>` : ""}
+        </div>
+      `).join("")}
 
       <div class="nav-actions">
-        ${res.isMistakesReview ? `
-          <button onclick="startMistakesPractice('${escapeHTML(state.subjectId)}')">إعادة مراجعة أخطاء المادة</button>
-        ` : `
-          <button onclick="startExam('${escapeHTML(state.subjectId)}', '${escapeHTML(state.examId)}')">إعادة المحاولة</button>
-        `}
-        ${wrongCount > 0 ? `
-          <button class="btn-success" onclick="openMistakesView('${escapeHTML(state.subjectId)}')">مراجعة أخطاء المادة</button>
-        ` : ""}
-        <button class="btn-secondary" onclick="openSubject('${escapeHTML(state.subjectId)}')">امتحانات المادة</button>
+        <button onclick="openSubject('${escapeHTML(state.subjectId)}')">امتحانات المادة</button>
+        <button class="btn-secondary" onclick="openMistakesView('all')">أخطائي السابقة</button>
         <button class="btn-secondary" onclick="showHome()">الرئيسية</button>
       </div>
     </div>
   `;
 }
 
-function getAllBankItems() {
-  const subjects = getSubjectsData(false, false);
-  const allItems = [];
+function getFilteredBankItems(subjects) {
+  const search = state.bankSearch.trim().toLowerCase();
+  const items = [];
+
   subjects.forEach(subj => {
-    subj.exams.forEach(exam => {
-      exam.questions.forEach((q, idx) => {
-        allItems.push({
-          key: `${subj.id}_${exam.id}_${q.__slotIndex}_${idx}`,
-          subjectId: subj.id,
-          subjectTitle: subj.title,
-          examId: exam.id,
-          ...q
-        });
+    if (state.bankSubject !== "all" && subj.id !== state.bankSubject) return;
+    subj.exams.forEach(ex => {
+      ex.questions.forEach((qItem, qIdx) => {
+        const matchesText =
+          !search ||
+          qItem.q.toLowerCase().includes(search) ||
+          (qItem.options || []).some(o => o.toLowerCase().includes(search)) ||
+          (qItem.note || "").toLowerCase().includes(search);
+
+        if (matchesText) {
+          items.push({
+            subjId: subj.id,
+            subjTitle: subj.title,
+            examId: ex.id,
+            examTitle: ex.title,
+            slotIndex: qItem.__slotIndex !== undefined ? qItem.__slotIndex : qIdx,
+            qItem,
+            key: `${subj.id}_${ex.id}_${qItem.__slotIndex !== undefined ? qItem.__slotIndex : qIdx}`
+          });
+        }
       });
     });
   });
-  return allItems;
+
+  return items;
 }
 
-function getFilteredBankItems() {
-  const allItems = getAllBankItems();
-  return allItems.filter(item => {
-    const matchSubj = state.bankSubject === "all" || item.subjectId === state.bankSubject;
-    const term = state.bankSearch.trim().toLowerCase();
-    const matchText = !term || item.q.toLowerCase().includes(term);
-    return matchSubj && matchText;
-  });
-}
-
-function updateBankResultsDOM() {
-  const container = document.getElementById("bankResultsList");
-  const countEl = document.getElementById("bankCountBadge");
-  if (!container) return;
-
-  const filtered = getFilteredBankItems();
-  if (countEl) countEl.textContent = `📋 بنك الأسئلة (${filtered.length})`;
-
-  if (filtered.length === 0) {
-    container.innerHTML = `<div class="empty-msg">لا توجد أسئلة مطابقة للبحث الحالي.</div>`;
-    return;
+function renderBankItemsHTML(items, adminActive) {
+  if (!items.length) {
+    return `<div class="empty-msg">لا توجد أسئلة مطابقة للبحث.</div>`;
   }
 
-  container.innerHTML = filtered.map((item, i) => {
-    const shown = !!state.revealedNotes[item.key];
-
+  return items.map((item, idx) => {
+    const isOpen = !!state.revealedNotes[item.key];
     return `
       <div class="bank-item">
-        <span class="badge">${escapeHTML(item.subjectTitle)}</span>
-        <div class="bank-q">${i + 1}. ${escapeHTML(item.q)}</div>
-        <ul class="bank-opts">
-          ${item.options.map(opt => `<li>• ${escapeHTML(opt)}</li>`).join("")}
-        </ul>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn-secondary" style="width:auto; padding:8px 14px; font-size:13px;" onclick="toggleBankAnswer('${escapeHTML(item.key)}')">
-            ${shown ? "إخفاء الإجابة" : "إظهار الإجابة"}
-          </button>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span class="badge">${escapeHTML(item.subjTitle)} — ${escapeHTML(item.examTitle)}</span>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            ${adminActive ? `
+              <button
+                type="button"
+                class="btn-secondary"
+                style="width:auto; padding:5px 10px; font-size:12px;"
+                onclick="openEditQuestionModal('${escapeHTML(item.subjId)}', '${escapeHTML(item.examId)}', ${item.slotIndex})"
+              >
+                تعديل السؤال
+              </button>
+              <button
+                type="button"
+                class="btn-danger-outline"
+                style="width:auto; padding:5px 10px; font-size:12px;"
+                onclick="deleteBankQuestion('${escapeHTML(item.subjId)}', '${escapeHTML(item.examId)}', ${item.slotIndex})"
+              >
+                حذف السؤال
+              </button>
+            ` : ""}
+            <button
+              class="btn-secondary"
+              style="width:auto; padding:6px 12px; font-size:12px;"
+              onclick="toggleBankAnswer('${escapeHTML(item.key)}')"
+            >
+              ${isOpen ? "إخفاء الإجابة" : "إظهار الإجابة"}
+            </button>
+          </div>
         </div>
-        ${shown ? `
+        <div class="bank-q">${idx + 1}. ${escapeHTML(item.qItem.q)}</div>
+        <ul class="bank-opts">
+          ${(item.qItem.options || []).map(o => `<li>• ${escapeHTML(o)}</li>`).join("")}
+        </ul>
+        ${isOpen ? `
           <div class="answer-box">
-            <strong>الإجابة الصحيحة:</strong> ${escapeHTML(item.options[item.answer] ?? "")}
-            ${item.note ? `<div style="margin-top:4px;">${escapeHTML(item.note)}</div>` : ""}
+            <strong>الإجابة الصحيحة:</strong> ${escapeHTML((item.qItem.options || [])[item.qItem.answer] ?? "")}
+            ${item.qItem.note ? `<br><strong>شرح:</strong> ${escapeHTML(item.qItem.note)}` : ""}
           </div>
         ` : ""}
       </div>
@@ -5742,67 +6543,238 @@ function updateBankResultsDOM() {
   }).join("");
 }
 
+function updateBankResultsDOM() {
+  const listEl = document.getElementById("bankQuestionsList");
+  if (!listEl) return;
+  const subjects = getSubjectsData(false, false);
+  const items = getFilteredBankItems(subjects);
+  listEl.innerHTML = renderBankItemsHTML(items, isAdmin());
+}
+
+function openEditQuestionModal(subjId, examId, slotIndex) {
+  if (!isAdmin()) return;
+  const subj = getSubjectById(subjId, true, true);
+  const exam = subj ? subj.exams.find(e => e.id === examId) : null;
+  const qObj = exam ? exam.questions.find(q => q.__slotIndex === slotIndex) : null;
+  if (!qObj) return;
+
+  state.editingSlot = { subjId, examId, slotIndex };
+  state.editQType = qObj.type === "tf" ? "tf" : "mcq";
+  state.editQText = qObj.q || "";
+  const baseOpts = qObj.options && qObj.options.length ? [...qObj.options] : ["", "", "", ""];
+  while (baseOpts.length < 4) baseOpts.push("");
+  state.editQOpts = baseOpts;
+  state.editQAns = Number(qObj.answer) || 0;
+  state.editQNote = qObj.note || "";
+  state.editFormError = "";
+  render();
+}
+
+function cancelEditQuestionModal() {
+  state.editingSlot = null;
+  state.editFormError = "";
+  render();
+}
+
+function changeEditModalType(nextType) {
+  state.editQType = nextType === "tf" ? "tf" : "mcq";
+  state.editQAns = 0;
+  state.editFormError = "";
+  render();
+}
+
+async function saveEditedQuestionModal() {
+  if (!isAdmin() || !state.editingSlot) return;
+  const { subjId, examId, slotIndex } = state.editingSlot;
+  const qText = (state.editQText || "").trim();
+  if (!qText) {
+    state.editFormError = "اكتب نص السؤال أولاً.";
+    render();
+    return;
+  }
+
+  let options = [];
+  let answer = 0;
+  if (state.editQType === "tf") {
+    options = ["صح", "خطأ"];
+    answer = Number(state.editQAns) === 1 ? 1 : 0;
+  } else {
+    options = (state.editQOpts || []).map(o => String(o || "").trim()).filter(Boolean);
+    if (options.length < 2) {
+      state.editFormError = "اكتب اختيارين على الأقل للسؤال الاختياري.";
+      render();
+      return;
+    }
+    answer = Number(state.editQAns) < options.length ? Number(state.editQAns) : 0;
+  }
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  const qKey = `${subjId}::${examId}`;
+  if (!Array.isArray(next.customQuestions[qKey])) next.customQuestions[qKey] = [];
+  next.customQuestions[qKey][slotIndex] = {
+    type: state.editQType,
+    q: qText,
+    options,
+    answer,
+    note: (state.editQNote || "").trim()
+  };
+  delete next.questionOverrides[`${qKey}::${slotIndex}`];
+
+  state.editingSlot = null;
+  state.editFormError = "";
+  await persistCatalog(next);
+  render();
+}
+
+async function deleteBankQuestion(subjId, examId, slotIndex) {
+  if (!isAdmin()) return;
+  const ok = await openConfirmModal("هل تريد حذف هذا السؤال نهائيًا من الامتحان؟", "حذف السؤال", "حذف");
+  if (!ok) return;
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  const qKey = `${subjId}::${examId}`;
+  if (Array.isArray(next.customQuestions[qKey])) {
+    next.customQuestions[qKey].splice(slotIndex, 1);
+  }
+  if (next.questionOverrides && typeof next.questionOverrides === "object") {
+    const prefix = `${qKey}::`;
+    const reindexed = {};
+    Object.keys(next.questionOverrides).forEach(k => {
+      if (!k.startsWith(prefix)) {
+        reindexed[k] = next.questionOverrides[k];
+        return;
+      }
+      const idxNum = Number(k.slice(prefix.length));
+      if (Number.isNaN(idxNum) || idxNum === slotIndex) return;
+      const newIdx = idxNum > slotIndex ? idxNum - 1 : idxNum;
+      reindexed[`${prefix}${newIdx}`] = next.questionOverrides[k];
+    });
+    next.questionOverrides = reindexed;
+  }
+
+  await persistCatalog(next);
+  render();
+}
+
+function renderEditQuestionModal() {
+  if (!isAdmin() || !state.editingSlot) return "";
+  const isTf = state.editQType === "tf";
+  const opts = state.editQOpts || ["", "", "", ""];
+
+  return `
+    <div class="draft-card" style="border:2px solid var(--primary); margin-bottom:18px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 style="color:var(--primary-text);">✏️ تعديل السؤال</h3>
+        <button type="button" class="btn-secondary" style="width:auto; padding:5px 12px; font-size:12px;" onclick="cancelEditQuestionModal()">إلغاء</button>
+      </div>
+      ${state.editFormError ? `<div class="status-box">${escapeHTML(state.editFormError)}</div>` : ""}
+      <div class="field">
+        <label>نوع السؤال:</label>
+        <select style="width:100%;" onchange="changeEditModalType(this.value)">
+          <option value="mcq" ${!isTf ? "selected" : ""}>اختيار من متعدد</option>
+          <option value="tf" ${isTf ? "selected" : ""}>صح أو خطأ</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>نص السؤال:</label>
+        <input type="text" value="${escapeHTML(state.editQText)}" oninput="state.editQText = this.value; state.editFormError = '';">
+      </div>
+      ${isTf ? `
+        <div class="field">
+          <label>الإجابة الصحيحة:</label>
+          <select style="width:100%;" onchange="state.editQAns = Number(this.value);">
+            <option value="0" ${Number(state.editQAns) === 0 ? "selected" : ""}>صح</option>
+            <option value="1" ${Number(state.editQAns) === 1 ? "selected" : ""}>خطأ</option>
+          </select>
+        </div>
+      ` : `
+        <div class="form-grid">
+          <div class="field"><label>الاختيار 1</label><input type="text" value="${escapeHTML(opts[0] || "")}" oninput="state.editQOpts[0] = this.value;"></div>
+          <div class="field"><label>الاختيار 2</label><input type="text" value="${escapeHTML(opts[1] || "")}" oninput="state.editQOpts[1] = this.value;"></div>
+          <div class="field"><label>الاختيار 3</label><input type="text" value="${escapeHTML(opts[2] || "")}" oninput="state.editQOpts[2] = this.value;"></div>
+          <div class="field"><label>الاختيار 4</label><input type="text" value="${escapeHTML(opts[3] || "")}" oninput="state.editQOpts[3] = this.value;"></div>
+        </div>
+        <div class="field">
+          <label>الإجابة الصحيحة:</label>
+          <select style="width:100%;" onchange="state.editQAns = Number(this.value);">
+            <option value="0" ${Number(state.editQAns) === 0 ? "selected" : ""}>الاختيار 1</option>
+            <option value="1" ${Number(state.editQAns) === 1 ? "selected" : ""}>الاختيار 2</option>
+            <option value="2" ${Number(state.editQAns) === 2 ? "selected" : ""}>الاختيار 3</option>
+            <option value="3" ${Number(state.editQAns) === 3 ? "selected" : ""}>الاختيار 4</option>
+          </select>
+        </div>
+      `}
+      <div class="field">
+        <label>ملاحظة / شرح:</label>
+        <input type="text" value="${escapeHTML(state.editQNote)}" oninput="state.editQNote = this.value;">
+      </div>
+      <button type="button" class="btn-success" onclick="saveEditedQuestionModal()">حفظ التعديلات</button>
+    </div>
+  `;
+}
+
 function renderBank() {
   const subjects = getSubjectsData(false, false);
-  const initialCount = getFilteredBankItems().length;
-
-  setTimeout(updateBankResultsDOM, 0);
+  const adminActive = isAdmin();
+  const items = getFilteredBankItems(subjects);
 
   return `
     <div class="panel">
       <div class="panel-header">
-        <h2 id="bankCountBadge">📋 بنك الأسئلة (${initialCount})</h2>
-        <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع</button>
+        <h2>📋 بنك الأسئلة (${items.length})</h2>
+        <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">الرئيسية</button>
       </div>
 
+      ${renderEditQuestionModal()}
+
       <div class="filters">
+        <input
+          type="search"
+          placeholder="ابحث في الأسئلة أو الاختيارات..."
+          value="${escapeHTML(state.bankSearch)}"
+          oninput="state.bankSearch = this.value; updateBankResultsDOM();"
+        >
         <select onchange="state.bankSubject = this.value; updateBankResultsDOM();">
           <option value="all" ${state.bankSubject === "all" ? "selected" : ""}>كل المواد</option>
           ${subjects.map(s => `
             <option value="${escapeHTML(s.id)}" ${state.bankSubject === s.id ? "selected" : ""}>${escapeHTML(s.title)}</option>
           `).join("")}
         </select>
-
-        <input
-          type="search"
-          placeholder="ابحث بكلمة في نص السؤال..."
-          value="${escapeHTML(state.bankSearch)}"
-          oninput="state.bankSearch = this.value; updateBankResultsDOM();"
-        >
       </div>
 
-      <div id="bankResultsList"></div>
+      <div id="bankQuestionsList">
+        ${renderBankItemsHTML(items, adminActive)}
+      </div>
     </div>
   `;
 }
 
 function renderResults() {
-  const history = getResultsHistory();
+  const list = getResultsHistory();
 
   return `
     <div class="panel">
       <div class="panel-header">
-        <h2>🏆 نتائجي (${history.length})</h2>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          ${history.length ? `<button class="btn-danger-outline" style="width:auto; padding:8px 12px; font-size:13px;" onclick="clearResultsHistory()">مسح السجل</button>` : ""}
-          <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع</button>
+        <h2>🏆 نتائجي السابقة (${list.length})</h2>
+        <div style="display:flex; gap:8px;">
+          ${list.length ? `<button class="btn-secondary" style="width:auto; padding:8px 12px; font-size:13px;" onclick="clearResultsHistory()">مسح السجل</button>` : ""}
+          <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">الرئيسية</button>
         </div>
       </div>
 
-      ${history.length === 0
-        ? `<div class="empty-msg">لم تحل أي امتحان بعد. ادخل أي مادة وابدأ التدريب!</div>`
-        : history.map(item => `
+      ${list.length === 0
+        ? `<div class="empty-msg">لم تقم بحل أي امتحان بعد.</div>`
+        : list.map(r => `
             <div class="history-item">
               <div>
-                <span class="badge">${escapeHTML(item.subjectTitle)}</span>
-                <div style="font-weight:700; margin-top:6px; color:var(--text-strong);">${escapeHTML(item.examTitle)}</div>
-                <div style="font-size:12px; color:var(--muted); margin-top:2px;">
-                  ${item.studentName ? `${escapeHTML(item.studentName)} • ` : ""}${escapeHTML(item.date)}
+                <div style="font-weight:700; color:var(--text-strong);">${escapeHTML(r.subjectTitle)} — ${escapeHTML(r.examTitle)}</div>
+                <div style="font-size:12px; color:var(--muted); margin-top:3px;">
+                  ${escapeHTML(r.studentName)} • ${escapeHTML(r.date)}
                 </div>
               </div>
               <div style="text-align:left;">
-                <div style="font-size:18px; font-weight:800; color:var(--primary);">${item.score} / ${item.total}</div>
-                <div style="font-size:13px; color:var(--muted);">${item.percent}%</div>
+                <strong style="font-size:17px; color:var(--primary);">${r.score}/${r.total}</strong>
+                <div style="font-size:12px; color:var(--muted);">(${r.percent}%)</div>
               </div>
             </div>
           `).join("")
@@ -5812,85 +6784,85 @@ function renderResults() {
 }
 
 function render() {
-  const app = document.getElementById("appViewContent") || document.getElementById("app");
   const headerActions = document.getElementById("headerActions");
   const homeBtn = document.getElementById("homeBtn");
   const adminBadge = document.getElementById("adminBadge");
   const adminAuthBtn = document.getElementById("adminAuthBtn");
+  const viewContainer = document.getElementById("appViewContent") || document.getElementById("app");
+  const hasName = !!getUserName();
+  const adminActive = isAdmin();
 
-  applyTheme();
+  if (headerActions) {
+    headerActions.style.display = (hasName || adminActive || state.view === "adminAuth") ? "flex" : "none";
+  }
+  if (homeBtn) {
+    homeBtn.style.display = (hasName && state.view !== "home" && state.view !== "greeting") ? "inline-block" : "none";
+  }
+  if (adminBadge) {
+    adminBadge.style.display = adminActive ? "inline-block" : "none";
+  }
+  if (adminAuthBtn) {
+    adminAuthBtn.textContent = adminActive ? "لوحة الإدارة" : "دخول الإدارة";
+    adminAuthBtn.onclick = adminActive ? openManage : openAdminAuthView;
+  }
+
+  updateAnnouncementBar();
+  updateOnlineBadgeDOM();
+
+  if (!viewContainer) return;
 
   if (state.view === "name") {
-    updateAnnouncementBar();
-    showRemoteUpdateNotice(false);
-    headerActions.style.display = "none";
-    app.innerHTML = renderNameScreen();
+    viewContainer.innerHTML = renderNameScreen();
     return;
   }
 
   if (state.view === "greeting") {
-    updateAnnouncementBar();
-    showRemoteUpdateNotice(false);
-    headerActions.style.display = "none";
-    app.innerHTML = renderGreetingScreen();
+    viewContainer.innerHTML = renderGreetingScreen();
     return;
   }
 
-  updateAnnouncementBar();
-  showRemoteUpdateNotice(!!pendingRemoteCatalog);
-  const adminActive = isAdmin();
-  headerActions.style.display = "flex";
-  homeBtn.style.display = state.view === "home" ? "none" : "inline-block";
-  adminBadge.style.display = adminActive ? "inline-block" : "none";
-  if (adminAuthBtn) {
-    adminAuthBtn.textContent = adminActive ? "حساب الإدارة" : "دخول الإدارة";
+  if (state.view === "adminAuth") {
+    viewContainer.innerHTML = renderAdminAuthScreen();
+    return;
   }
-  updateOnlineBadgeDOM();
 
-  if (state.view === "adminAuth") app.innerHTML = renderAdminAuthScreen();
-  else if (state.view === "subject") app.innerHTML = renderSubjectPage();
-  else if (state.view === "mistakes") app.innerHTML = renderMistakesPage();
-  else if (state.view === "exam") app.innerHTML = renderExam();
-  else if (state.view === "result") app.innerHTML = renderResult();
-  else if (state.view === "bank") app.innerHTML = renderBank();
-  else if (state.view === "results") app.innerHTML = renderResults();
-  else if (state.view === "manage") app.innerHTML = renderManage();
-  else if (state.view === "import") app.innerHTML = renderImport();
-  else app.innerHTML = renderHome();
+  if (!hasName && !adminActive) {
+    viewContainer.innerHTML = renderNameScreen();
+    return;
+  }
+
+  if (state.view === "community") viewContainer.innerHTML = renderCommunityPage();
+  else if (state.view === "subject") viewContainer.innerHTML = renderSubjectPage();
+  else if (state.view === "mistakes") viewContainer.innerHTML = renderMistakesPage();
+  else if (state.view === "exam") viewContainer.innerHTML = renderExam();
+  else if (state.view === "result") viewContainer.innerHTML = renderResult();
+  else if (state.view === "bank") viewContainer.innerHTML = renderBank();
+  else if (state.view === "results") viewContainer.innerHTML = renderResults();
+  else if (state.view === "manage") viewContainer.innerHTML = renderManage();
+  else if (state.view === "import") viewContainer.innerHTML = renderImport();
+  else viewContainer.innerHTML = renderHome();
+
+  showRemoteUpdateNotice(!!pendingRemoteCatalog);
 }
 
 Object.assign(window, {
-  resolveConfirmModal,
-  applyPendingRemoteCatalog,
-  openAdminAuthView,
-  submitAdminLogin,
-  logoutAdmin,
-  submitUserName,
-  publishAnnouncement,
-  removeAnnouncement,
-  closeAnnouncementBar,
-  skipGreeting,
-  continueFromGreeting,
-  hideZekrToast,
-  toggleOnlineDrawer,
-  closeOnlineDrawer,
-  toggleCollapseSection,
-  openMistakesView,
-  startMistakesPractice,
-  removeMistakeQuestion,
-  removeMistakeQuestionById,
-  clearMistakesForSubject,
-  submitSuggestion,
-  deleteSuggestion,
-  clearVisitorLogs,
-  bindCurrentDeviceAsAdmin,
-  copyAdminDirectLink,
-  openNameScreen,
-  toggleDarkMode,
   showHome,
+  openCommunity,
+  switchCommunityTab,
+  sendCommunityChatMessage,
+  deleteCommunityChatMessage,
+  submitStuckQuestion,
+  addStuckReply,
+  deleteStuckReply,
+  toggleStuckSolved,
+  deleteStuckQuestion,
   openSubject,
   selectSubjectVideo,
   selectSubjectStudyPdf,
+  openMistakesView,
+  startMistakesPractice,
+  removeMistakeQuestionById,
+  clearMistakesForSubject,
   startExam,
   goToQuestion,
   jumpToFirstUnanswered,
@@ -5899,12 +6871,20 @@ Object.assign(window, {
   openResults,
   openManage,
   openImport,
+  openAdminAuthView,
+  submitAdminLogin,
+  logoutAdmin,
   selectAnswer,
   nextQuestion,
   prevQuestion,
   finishExam,
   toggleBankAnswer,
   changeManualImportType,
+  openEditQuestionModal,
+  cancelEditQuestionModal,
+  changeEditModalType,
+  saveEditedQuestionModal,
+  deleteBankQuestion,
   addVideoToSubject,
   setVideoPublishedState,
   removeVideoFromSubject,
@@ -5931,41 +6911,48 @@ Object.assign(window, {
   removeDraftOption,
   saveDraftToSubject,
   saveAllDraftsToSubject,
-  addManualQuestionFromForm
-});
-
-onAuthStateChanged(auth, (user) => {
-  currentAuthUser = user || null;
-  authReady = true;
-  ensureAdminPresenceListener();
-  if (user && getUserName()) {
-    sendOnlineHeartbeat();
-  }
-  if (state.view !== "greeting") {
-    render();
-  }
-});
-
-window.addEventListener("pagehide", () => {
-  clearGreetingTimer();
-  if (zekrIntervalId) clearInterval(zekrIntervalId);
-  if (zekrHideTimeoutId) clearTimeout(zekrHideTimeoutId);
-  if (announcementExpiryTimer) clearTimeout(announcementExpiryTimer);
-  if (presenceUnsubscribe) {
-    presenceUnsubscribe();
-    presenceUnsubscribe = null;
-  }
-  if (communityUnsubscribe) {
-    communityUnsubscribe();
-    communityUnsubscribe = null;
-  }
+  addManualQuestionFromForm,
+  clearResultsHistory,
+  toggleDarkMode,
+  openNameScreen,
+  submitUserName,
+  submitSuggestion,
+  deleteSuggestion,
+  clearVisitorLogs,
+  bindCurrentDeviceAsAdmin,
+  copyAdminDirectLink,
+  skipGreeting,
+  continueFromGreeting,
+  hideZekrToast,
+  toggleOnlineDrawer,
+  closeOnlineDrawer,
+  toggleCollapseSection,
+  closeAnnouncementBar,
+  publishAnnouncement,
+  removeAnnouncement,
+  resolveConfirmModal,
+  applyPendingRemoteCatalog
 });
 
 initDefaultView();
 render();
+startZekrReminderLoop();
+
+onAuthStateChanged(auth, async (user) => {
+  currentAuthUser = user || null;
+  authReady = true;
+  if (isAdmin() && !getUserName()) {
+    setUserName(OWNER_DISPLAY_NAME);
+  }
+  ensureAdminPresenceListener();
+  if (isAdmin()) {
+    await sendOnlineHeartbeat();
+  }
+  render();
+});
+
 initCloudCatalog();
 initOnlinePresence();
-startZekrReminderLoop();
 </script>
 
 </body>
