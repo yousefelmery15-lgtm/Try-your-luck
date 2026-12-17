@@ -178,6 +178,11 @@ body.dark .honor-banner-close {
   border-radius: 20px;
   padding: 15px;
   box-shadow: 0 20px 48px rgba(15, 23, 42, 0.28), 0 6px 18px rgba(37, 99, 235, 0.16);
+  transition: width .2s ease, padding .2s ease;
+}
+.floating-bot-panel.expanded {
+  width: min(560px, calc(100vw - 32px));
+  padding: 18px;
 }
 body.dark .floating-bot-panel {
   border-color: #2563eb;
@@ -190,6 +195,11 @@ body.dark .floating-bot-panel {
   gap: 8px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--border);
+}
+.assistant-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .assistant-title-wrap {
   display: flex;
@@ -240,6 +250,10 @@ body.dark .assistant-chip-btn {
   background: var(--surface-alt);
   border: 1px solid var(--border);
   margin-bottom: 10px;
+  transition: max-height .2s ease;
+}
+.floating-bot-panel.expanded .assistant-messages {
+  max-height: min(420px, 55vh);
 }
 .bot-msg {
   background: var(--surface);
@@ -247,9 +261,13 @@ body.dark .assistant-chip-btn {
   border-radius: 12px;
   padding: 9px 12px;
   font-size: 13px;
-  line-height: 1.7;
+  line-height: 1.75;
   color: var(--text-strong);
   white-space: pre-line;
+}
+.floating-bot-panel.expanded .bot-msg {
+  font-size: 14px;
+  padding: 11px 14px;
 }
 .bot-msg.user {
   background: var(--primary-soft);
@@ -2019,6 +2037,15 @@ function submitAssistantQuery() {
 
 function toggleFloatingBotPanel() {
   state.floatingBotOpen = !state.floatingBotOpen;
+  if (!state.floatingBotOpen) {
+    state.floatingBotExpanded = false;
+  }
+  updateFloatingBotUI();
+}
+
+function toggleFloatingBotExpand() {
+  state.floatingBotOpen = true;
+  state.floatingBotExpanded = !state.floatingBotExpanded;
   updateFloatingBotUI();
 }
 
@@ -2033,14 +2060,17 @@ function updateFloatingBotUI() {
 
   if (!isInsidePlatform) {
     state.floatingBotOpen = false;
+    state.floatingBotExpanded = false;
+    panel.classList.remove("expanded");
     panel.style.display = "none";
     return;
   }
 
   if (labelEl) {
-    labelEl.textContent = state.floatingBotOpen ? "تصغير البوت" : "البوت المساعد";
+    labelEl.textContent = state.floatingBotOpen ? "إخفاء البوت" : "البوت المساعد";
   }
 
+  panel.classList.toggle("expanded", !!state.floatingBotExpanded);
   panel.style.display = state.floatingBotOpen ? "block" : "none";
   if (!state.floatingBotOpen) return;
 
@@ -2053,14 +2083,26 @@ function updateFloatingBotUI() {
           <div style="font-size:11.5px; color:var(--muted);">خطط مراجعة • أخطائك • نبذة عن المواد</div>
         </div>
       </div>
-      <button
-        type="button"
-        class="btn-secondary"
-        style="width:auto; padding:4px 10px; font-size:12px;"
-        onclick="toggleFloatingBotPanel()"
-      >
-        تصغير
-      </button>
+      <div class="assistant-header-actions">
+        <button
+          type="button"
+          class="btn-secondary"
+          style="width:auto; padding:4px 10px; font-size:12px;"
+          title="${state.floatingBotExpanded ? "تصغير حجم النافذة" : "تكبير حجم النافذة"}"
+          aria-label="${state.floatingBotExpanded ? "تصغير حجم النافذة" : "تكبير حجم النافذة"}"
+          onclick="toggleFloatingBotExpand()"
+        >
+          ${state.floatingBotExpanded ? "🗗 تصغير الحجم" : "⛶ تكبير"}
+        </button>
+        <button
+          type="button"
+          class="btn-secondary"
+          style="width:auto; padding:4px 10px; font-size:12px;"
+          onclick="toggleFloatingBotPanel()"
+        >
+          إغلاق
+        </button>
+      </div>
     </div>
 
     <div class="assistant-chips">
@@ -3062,6 +3104,7 @@ let state = {
   revealedNotes: {},
   showAllResultNotes: false,
   floatingBotOpen: false,
+  floatingBotExpanded: false,
   assistantInput: "",
   assistantMessages: [
     {
@@ -6125,11 +6168,11 @@ function renderImport() {
       </div>
 
       <div class="field">
-        <label>ملاحظة / شرح (اختياري):</label>
+        <label>ملاحظة أو شرح (اختياري):</label>
         <input id="manualQNoteInput" type="text" value="${escapeHTML(state.qNote)}" oninput="state.qNote = this.value;">
       </div>
 
-      <button type="button" onclick="addManualQuestionFromForm()">إضافة السؤال وتوزيعه</button>
+      <button type="button" onclick="addManualQuestionFromForm()">إضافة السؤال وحفظه</button>
     </div>
   `;
 }
@@ -6145,9 +6188,9 @@ function renderExam() {
   if (!subj || !exam || !qs.length) return renderHome();
 
   const q = qs[state.currentIndex];
-  const selected = state.answers[state.currentIndex];
+  const userChoice = state.answers[state.currentIndex];
   const answeredCount = Object.keys(state.answers).length;
-  const percentAnswered = Math.round((answeredCount / qs.length) * 100);
+  const pct = Math.round((answeredCount / qs.length) * 100);
   const hasUnanswered = answeredCount < qs.length;
 
   return `
@@ -6155,18 +6198,24 @@ function renderExam() {
       <div class="panel-header">
         <div>
           <span class="badge">${escapeHTML(subj.title)} — ${escapeHTML(exam.title)}</span>
-          <h2 style="margin-top:8px;">سؤال ${state.currentIndex + 1} من ${qs.length}</h2>
+          <div style="font-size:12px; color:var(--muted); margin-top:4px;">بدون وقت محدد • الطالب: ${escapeHTML(getUserName())}</div>
         </div>
-        <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">خروج</button>
+        <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">الرئيسية</button>
       </div>
 
       <div class="progress-wrap">
         <div class="progress-meta">
-          <span>تمت إجابة ${answeredCount} من ${qs.length} سؤال (${percentAnswered}%)</span>
-          <span>${hasUnanswered ? `متبقي ${qs.length - answeredCount} سؤال` : "اكتملت الإجابات ✓"}</span>
+          <span>تمت إجابة ${answeredCount} من ${qs.length} سؤال (${pct}%)</span>
+          ${hasUnanswered ? `
+            <button type="button" class="btn-secondary" style="width:auto; padding:4px 10px; font-size:12px;" onclick="jumpToFirstUnanswered()">
+              الانتقال لأول سؤال غير مجاب
+            </button>
+          ` : `
+            <span style="color:#16a34a; font-weight:700;">تمت إجابة جميع الأسئلة ✓</span>
+          `}
         </div>
         <div class="progress-track">
-          <div class="progress-fill" style="width:${percentAnswered}%;"></div>
+          <div class="progress-fill" style="width:${pct}%;"></div>
         </div>
       </div>
 
@@ -6180,16 +6229,24 @@ function renderExam() {
       </div>
 
       <div class="question-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+          <div style="font-size:13px; color:var(--muted);">سؤال ${state.currentIndex + 1} من ${qs.length}</div>
+          ${userChoice !== undefined ? `
+            <button type="button" class="btn-secondary" style="width:auto; padding:4px 10px; font-size:12px;" onclick="clearCurrentQuestionAnswer()">
+              إلغاء الإجابة
+            </button>
+          ` : ""}
+        </div>
         <div class="question-text">${escapeHTML(q.q)}</div>
         <div class="options">
           ${q.options.map((opt, idx) => {
-            const checked = selected === idx;
+            const isSelected = userChoice === idx;
             return `
-              <label class="option-label ${checked ? "selected" : ""}">
+              <label class="option-label ${isSelected ? "selected" : ""}">
                 <input
                   type="radio"
                   name="q_${state.currentIndex}"
-                  ${checked ? "checked" : ""}
+                  ${isSelected ? "checked" : ""}
                   onchange="selectAnswer(${state.currentIndex}, ${idx})"
                 >
                 <span>${escapeHTML(opt)}</span>
@@ -6199,24 +6256,15 @@ function renderExam() {
         </div>
       </div>
 
-      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
-        ${selected !== undefined ? `
-          <button type="button" class="btn-secondary" style="width:auto; padding:7px 12px; font-size:12px;" onclick="clearCurrentQuestionAnswer()">
-            مسح إجابة هذا السؤال
-          </button>
-        ` : ""}
-        ${hasUnanswered ? `
-          <button type="button" class="btn-secondary" style="width:auto; padding:7px 12px; font-size:12px;" onclick="jumpToFirstUnanswered()">
-            الانتقال لأول سؤال غير مجاب
-          </button>
-        ` : ""}
-      </div>
-
       <div class="nav-actions">
         <button class="btn-secondary" ${state.currentIndex === 0 ? "disabled" : ""} onclick="prevQuestion()">السابق</button>
         ${state.currentIndex < qs.length - 1
           ? `<button onclick="nextQuestion()">التالي</button>`
           : `<button class="btn-success" onclick="finishExam()">إنهاء الامتحان وعرض النتيجة</button>`
+        }
+        ${state.currentIndex < qs.length - 1
+          ? `<button class="btn-success" onclick="finishExam()">إنهاء الآن</button>`
+          : ""
         }
       </div>
     </div>
@@ -6227,71 +6275,69 @@ function renderResult() {
   const res = state.lastResult;
   if (!res) return renderHome();
 
-  const allNotesOpen = res.details.length > 0 && res.details.every((_, i) => !!state.revealedNotes[`res_q_${i}`]);
-
   return `
     <div class="panel">
+      <div class="panel-header">
+        <h2>نتيجة الامتحان</h2>
+        <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">الرئيسية</button>
+      </div>
+
       <div class="result-summary">
-        <span class="badge">${escapeHTML(res.subjectTitle)} — ${escapeHTML(res.examTitle)}</span>
+        <div class="badge">${escapeHTML(res.studentName)} — ${escapeHTML(res.subjectTitle)} — ${escapeHTML(res.examTitle)}</div>
         <div class="score-big">${res.score} / ${res.total}</div>
-        <div style="font-size:17px; font-weight:700; margin-bottom:6px; color:var(--text-strong);">النسبة: ${res.percent}%</div>
-        <div style="font-size:13px; color:var(--muted);">الطالب: ${escapeHTML(res.studentName)} • ${escapeHTML(res.date)}</div>
+        <div style="font-size:18px; font-weight:700; margin-bottom:6px; color:var(--text-strong);">النسبة: ${res.percent}%</div>
+        <div style="font-size:13px; color:var(--muted);">
+          ${res.percent >= 50 ? "أحسنت! استمر في المراجعة والتدريب." : "بداية جيدة، راجع الأسئلة بالأسفل وحاول مرة أخرى."}
+        </div>
         ${res.addedToHonor ? `
-          <div class="status-box" style="margin-top:12px; background:#fef3c7; border-color:#f59e0b; color:#78350f;">
-            🏅 مبروك! تم تسجيل اسمك في القائمة الشرفية للمتفوقين (الدرجة ≥ المجموع - 2).
+          <div class="status-box" style="margin-top:12px;">
+            🏅 مبروك! تم تسجيل اسمك في <strong>القائمة الشرفية للمتفوقين</strong> لأن نتيجتك (${res.score}/${res.total}) ضمن الدرجة النهائية أو ناقص درجة أو درجتين!
           </div>
         ` : ""}
         ${res.isMistakesReview ? `
-          <div class="status-box" style="margin-top:12px;">
-            تم تحديث قائمة «أخطائي السابقة» تلقائيًا؛ الأسئلة التي أجبت عنها بشكل صحيح تم حذفها من القائمة.
+          <div style="font-size:12.5px; color:#16a34a; font-weight:700; margin-top:8px;">
+            تم حذف الأسئلة التي أجبت عنها بشكل صحيح من قائمة أخطائك السابقة ✓
           </div>
         ` : ""}
       </div>
 
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
-        <h3 style="color:var(--sub-heading);">مراجعة الإجابات وشرح الأسئلة:</h3>
-        <button
-          type="button"
-          class="btn-secondary"
-          style="width:auto; padding:7px 14px; font-size:12.5px;"
-          onclick="toggleAllResultNotes()"
-        >
-          ${allNotesOpen ? "إخفاء شرح كل الأسئلة" : "إظهار شرح كل الأسئلة"}
+        <h3 style="color:var(--sub-heading); margin-bottom:0;">مراجعة الأسئلة والشرح:</h3>
+        <button type="button" class="btn-secondary" style="width:auto; padding:7px 14px; font-size:12.5px;" onclick="toggleAllResultNotes()">
+          ${state.showAllResultNotes ? "إخفاء كل الشروحات" : "إظهار شرح كل الأسئلة"}
         </button>
       </div>
 
-      ${res.details.map((d, i) => {
-        const noteKey = `res_q_${i}`;
-        const isNoteOpen = !!state.revealedNotes[noteKey];
-        const fallbackExplanation = `الإجابة الصحيحة هي: ${d.options[d.correctAns] ?? ""}${d.note ? ` — ${d.note}` : ""}`;
+      ${res.details.map((item, idx) => {
+        const noteKey = `res_q_${idx}`;
+        const isNoteShown = !!state.revealedNotes[noteKey];
+        const correctOptText = item.options[item.correctAns] ?? "";
+        const userOptText = item.userAns !== null ? (item.options[item.userAns] ?? "") : "لم تتم الإجابة";
+        const explanationText = item.note
+          ? item.note
+          : `الإجابة الصحيحة هي: ${correctOptText}`;
 
         return `
-          <div class="review-card ${d.isCorrect ? "correct" : "wrong"}">
-            <div style="font-weight:700; margin-bottom:8px; line-height:1.6;">
-              ${i + 1}. ${escapeHTML(d.q)}
-            </div>
-            <div style="font-size:13px; margin-bottom:4px;">
-              إجابتك: <strong>${d.userAns !== null ? escapeHTML(d.options[d.userAns]) : "لم تتم الإجابة"}</strong>
-              ${d.isCorrect ? "✓" : "✗"}
-            </div>
-            ${!d.isCorrect ? `
-              <div style="font-size:13px; font-weight:700; margin-top:4px;">
-                الإجابة الصحيحة: ${escapeHTML(d.options[d.correctAns])}
+          <div class="review-card ${item.isCorrect ? "correct" : "wrong"}">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+              <div style="font-weight:700;">
+                ${idx + 1}. ${item.isCorrect ? "إجابة صحيحة ✓" : "إجابة خاطئة ✗"}
               </div>
-            ` : ""}
-            <div style="margin-top:10px;">
               <button
                 type="button"
                 class="btn-secondary"
-                style="width:auto; padding:6px 12px; font-size:12px;"
-                onclick="toggleResultQuestionNote(${i})"
+                style="width:auto; padding:5px 12px; font-size:12px;"
+                onclick="toggleResultQuestionNote(${idx})"
               >
-                ${isNoteOpen ? "إخفاء شرح السؤال" : "📖 شرح السؤال"}
+                ${isNoteShown ? "إخفاء الشرح" : "عرض الشرح"}
               </button>
             </div>
-            ${isNoteOpen ? `
+            <div style="margin-bottom:8px; font-weight:600;">${escapeHTML(item.q)}</div>
+            <div style="font-size:13px;">إجابتك: ${escapeHTML(userOptText)}</div>
+            ${!item.isCorrect ? `<div style="font-size:13px; font-weight:700; margin-top:4px;">الإجابة الصحيحة: ${escapeHTML(correctOptText)}</div>` : ""}
+            ${isNoteShown ? `
               <div class="answer-box">
-                💡 ${escapeHTML(d.note ? `${d.note} (الإجابة: ${d.options[d.correctAns] ?? ""})` : fallbackExplanation)}
+                💡 <strong>شرح السؤال:</strong> ${escapeHTML(explanationText)}
               </div>
             ` : ""}
           </div>
@@ -6306,92 +6352,253 @@ function renderResult() {
   `;
 }
 
+function startEditSlot(qKey, slotIdx, qItem) {
+  if (!isAdmin()) return;
+  const isTf = qItem.type === "tf";
+  const opts = isTf ? ["صح", "خطأ"] : [...(qItem.options || ["", "", "", ""])];
+  while (opts.length < 4) opts.push("");
+  state.editingSlot = { qKey, slotIdx };
+  state.editQType = isTf ? "tf" : "mcq";
+  state.editQText = qItem.q || "";
+  state.editQOpts = opts.slice(0, 4);
+  state.editQAns = Number(qItem.answer) || 0;
+  state.editQNote = qItem.note || "";
+  state.editFormError = "";
+  render();
+}
+
+function cancelEditSlot() {
+  state.editingSlot = null;
+  state.editFormError = "";
+  render();
+}
+
+async function saveEditedSlot() {
+  if (!isAdmin() || !state.editingSlot) return;
+  const { qKey, slotIdx } = state.editingSlot;
+  const qText = (state.editQText || "").trim();
+  if (!qText) {
+    state.editFormError = "اكتب نص السؤال أولاً قبل الحفظ.";
+    render();
+    return;
+  }
+
+  let updatedQuestion;
+  if (state.editQType === "tf") {
+    updatedQuestion = {
+      type: "tf",
+      q: qText,
+      options: ["صح", "خطأ"],
+      answer: Number(state.editQAns) === 1 ? 1 : 0,
+      note: (state.editQNote || "").trim()
+    };
+  } else {
+    const cleanOpts = (state.editQOpts || []).map(o => String(o || "").trim()).filter(Boolean);
+    if (cleanOpts.length < 2) {
+      state.editFormError = "اكتب اختيارين على الأقل للسؤال الاختياري.";
+      render();
+      return;
+    }
+    const safeAns = Number(state.editQAns) < cleanOpts.length ? Number(state.editQAns) : 0;
+    updatedQuestion = {
+      type: "mcq",
+      q: qText,
+      options: cleanOpts,
+      answer: safeAns,
+      note: (state.editQNote || "").trim()
+    };
+  }
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  if (!next.customQuestions) next.customQuestions = {};
+  if (!Array.isArray(next.customQuestions[qKey])) next.customQuestions[qKey] = [];
+  next.customQuestions[qKey][slotIdx] = updatedQuestion;
+  if (next.questionOverrides) {
+    delete next.questionOverrides[`${qKey}::${slotIdx}`];
+  }
+
+  state.editingSlot = null;
+  state.editFormError = "";
+  await persistCatalog(next);
+  render();
+}
+
+async function deleteSlotQuestion(qKey, slotIdx) {
+  if (!isAdmin()) return;
+  const ok = await openConfirmModal("هل تريد حذف هذا السؤال من الخانة؟", "حذف السؤال", "حذف");
+  if (!ok) return;
+  const next = JSON.parse(JSON.stringify(catalogData));
+  if (Array.isArray(next.customQuestions?.[qKey])) {
+    next.customQuestions[qKey][slotIdx] = null;
+  }
+  if (next.questionOverrides) {
+    delete next.questionOverrides[`${qKey}::${slotIdx}`];
+  }
+  if (state.editingSlot && state.editingSlot.qKey === qKey && state.editingSlot.slotIdx === slotIdx) {
+    state.editingSlot = null;
+  }
+  await persistCatalog(next);
+  render();
+}
+
 function getFilteredBankItems() {
   const subjects = getSubjectsData(false, false);
-  const allItems = [];
+  const qSearch = (state.bankSearch || "").trim().toLowerCase();
+  const items = [];
 
   subjects.forEach(s => {
+    if (state.bankSubject !== "all" && s.id !== state.bankSubject) return;
     s.exams.forEach(ex => {
-      ex.questions.forEach((qItem, idx) => {
-        if (qItem.__isEmptySlot) return;
-        allItems.push({
-          subjectId: s.id,
-          subjectTitle: s.title,
-          examId: ex.id,
-          examTitle: ex.title,
-          slotIndex: qItem.__slotIndex ?? idx,
-          qIndex: idx,
-          ...qItem
+      ex.questions.forEach((item, idx) => {
+        const hay = `${s.title} ${ex.title} ${item.q} ${(item.options || []).join(" ")} ${item.note || ""}`.toLowerCase();
+        if (qSearch && !hay.includes(qSearch)) return;
+        const slotIdx = typeof item.__slotIndex === "number" ? item.__slotIndex : idx;
+        items.push({
+          subj: s,
+          exam: ex,
+          item,
+          idx,
+          qKey: `${s.id}::${ex.id}`,
+          slotIdx
         });
       });
     });
   });
 
-  const search = state.bankSearch.trim().toLowerCase();
-  return allItems.filter(item => {
-    const matchSubj = state.bankSubject === "all" || item.subjectId === state.bankSubject;
-    const matchSearch = !search ||
-      item.q.toLowerCase().includes(search) ||
-      item.subjectTitle.toLowerCase().includes(search) ||
-      item.examTitle.toLowerCase().includes(search) ||
-      item.options.some(o => o.toLowerCase().includes(search));
-    return matchSubj && matchSearch;
-  });
+  return items;
 }
 
-function renderBankCardsHTML(filtered) {
-  if (!filtered.length) {
-    return `<div class="empty-msg">لا توجد أسئلة مطابقة للبحث.</div>`;
+function renderBankItemsHTML(items) {
+  if (!items.length) {
+    return `<div class="empty-msg">لا توجد أسئلة مطابقة للبحث أو الفلتر الحالي.</div>`;
   }
 
-  return filtered.map((item, idx) => {
-    const key = `${item.subjectId}__${item.examId}__${item.slotIndex}__${idx}`;
-    const isRevealed = !!state.revealedNotes[key];
+  return items.map(({ subj, exam, item, idx, qKey, slotIdx }) => {
+    const key = `${subj.id}_${exam.id}_${slotIdx}_${idx}`;
+    const shown = !!state.revealedNotes[key];
+    const isEditingThis =
+      isAdmin() &&
+      state.editingSlot &&
+      state.editingSlot.qKey === qKey &&
+      state.editingSlot.slotIdx === slotIdx;
+
     return `
       <div class="bank-item">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span class="badge">${escapeHTML(item.subjectTitle)} — ${escapeHTML(item.examTitle)}</span>
-          <span style="font-size:12px; color:var(--muted);">سؤال ${idx + 1}</span>
-        </div>
-        <div class="bank-q">${escapeHTML(item.q)}</div>
-        <ul class="bank-opts">
-          ${item.options.map(opt => `<li>• ${escapeHTML(opt)}</li>`).join("")}
-        </ul>
-        <button
-          type="button"
-          class="btn-secondary"
-          style="width:auto; padding:7px 14px; font-size:12px;"
-          onclick="toggleBankAnswer('${escapeHTML(key)}')"
-        >
-          ${isRevealed ? "إخفاء الإجابة" : "عرض الإجابة"}
-        </button>
-        ${isRevealed ? `
-          <div class="answer-box">
-            <strong>الإجابة الصحيحة:</strong> ${escapeHTML(item.options[item.answer])}
-            ${item.note ? `<br><span style="color:var(--muted);">${escapeHTML(item.note)}</span>` : ""}
+          <div>
+            <span class="badge">${escapeHTML(subj.title)} — ${escapeHTML(exam.title)}</span>
+            <span class="badge" style="margin-right:4px;">خانة ${slotIdx + 1}</span>
           </div>
-        ` : ""}
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button
+              type="button"
+              class="btn-secondary"
+              style="width:auto; padding:5px 12px; font-size:12px;"
+              onclick="toggleBankAnswer('${escapeHTML(key)}')"
+            >
+              ${shown ? "إخفاء الإجابة" : "إظهار الإجابة"}
+            </button>
+            ${isAdmin() ? `
+              <button
+                type="button"
+                class="btn-secondary"
+                style="width:auto; padding:5px 10px; font-size:12px;"
+                onclick='startEditSlot(${JSON.stringify(qKey)}, ${slotIdx}, ${JSON.stringify(item)})'
+              >
+                تعديل
+              </button>
+              <button
+                type="button"
+                class="btn-danger-outline"
+                style="width:auto; padding:5px 10px; font-size:12px;"
+                onclick='deleteSlotQuestion(${JSON.stringify(qKey)}, ${slotIdx})'
+              >
+                حذف
+              </button>
+            ` : ""}
+          </div>
+        </div>
+
+        ${isEditingThis ? `
+          <div class="draft-card" style="margin-top:12px; border-color:#93c5fd;">
+            ${state.editFormError ? `<div class="status-box">${escapeHTML(state.editFormError)}</div>` : ""}
+            <div class="field">
+              <label>نوع السؤال:</label>
+              <select style="width:100%;" onchange="state.editQType = this.value; if(this.value==='tf'){ state.editQAns = 0; } render();">
+                <option value="mcq" ${state.editQType === "mcq" ? "selected" : ""}>اختيار من متعدد</option>
+                <option value="tf" ${state.editQType === "tf" ? "selected" : ""}>صح أو خطأ</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>نص السؤال:</label>
+              <input type="text" value="${escapeHTML(state.editQText)}" oninput="state.editQText = this.value;">
+            </div>
+            ${state.editQType === "mcq" ? `
+              <div class="form-grid">
+                ${[0, 1, 2, 3].map(oIdx => `
+                  <div class="field">
+                    <label>الاختيار ${oIdx + 1}${oIdx < 2 ? "" : " (اختياري)"}</label>
+                    <input type="text" value="${escapeHTML(state.editQOpts[oIdx] || "")}" oninput="state.editQOpts[${oIdx}] = this.value;">
+                  </div>
+                `).join("")}
+              </div>
+              <div class="field">
+                <label>الإجابة الصحيحة:</label>
+                <select style="width:100%;" onchange="state.editQAns = Number(this.value);">
+                  ${[0, 1, 2, 3].map(oIdx => `
+                    <option value="${oIdx}" ${Number(state.editQAns) === oIdx ? "selected" : ""}>الاختيار ${oIdx + 1}</option>
+                  `).join("")}
+                </select>
+              </div>
+            ` : `
+              <div class="field">
+                <label>الإجابة الصحيحة:</label>
+                <select style="width:100%;" onchange="state.editQAns = Number(this.value);">
+                  <option value="0" ${Number(state.editQAns) === 0 ? "selected" : ""}>صح</option>
+                  <option value="1" ${Number(state.editQAns) === 1 ? "selected" : ""}>خطأ</option>
+                </select>
+              </div>
+            `}
+            <div class="field">
+              <label>ملاحظة / شرح (اختياري):</label>
+              <input type="text" value="${escapeHTML(state.editQNote)}" oninput="state.editQNote = this.value;">
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-success" style="width:auto; padding:8px 16px;" onclick="saveEditedSlot()">حفظ التعديل</button>
+              <button type="button" class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="cancelEditSlot()">إلغاء</button>
+            </div>
+          </div>
+        ` : `
+          <div class="bank-q">${escapeHTML(item.q)}</div>
+          <ul class="bank-opts">
+            ${item.options.map((opt, optIdx) => `<li>${optIdx + 1}. ${escapeHTML(opt)}</li>`).join("")}
+          </ul>
+          ${shown ? `
+            <div class="answer-box">
+              <strong>الإجابة الصحيحة:</strong> ${escapeHTML(item.options[item.answer] ?? "")}
+              ${item.note ? `<br><strong>ملاحظة:</strong> ${escapeHTML(item.note)}` : ""}
+            </div>
+          ` : ""}
+        `}
       </div>
     `;
   }).join("");
 }
 
 function updateBankResultsDOM() {
-  const filtered = getFilteredBankItems();
-  const countEl = document.getElementById("bankCountBadge");
-  const listEl = document.getElementById("bankQuestionsList");
-  if (countEl) countEl.textContent = `(${filtered.length})`;
-  if (listEl) listEl.innerHTML = renderBankCardsHTML(filtered);
+  const container = document.getElementById("bankResultsList");
+  if (!container) return;
+  container.innerHTML = renderBankItemsHTML(getFilteredBankItems());
 }
 
 function renderBank() {
   const subjects = getSubjectsData(false, false);
-  const filtered = getFilteredBankItems();
+  const items = getFilteredBankItems();
 
   return `
     <div class="panel">
       <div class="panel-header">
-        <h2>📋 بنك الأسئلة <span id="bankCountBadge">(${filtered.length})</span></h2>
+        <h2>بنك الأسئلة</h2>
         <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع</button>
       </div>
 
@@ -6402,47 +6609,44 @@ function renderBank() {
             <option value="${escapeHTML(s.id)}" ${state.bankSubject === s.id ? "selected" : ""}>${escapeHTML(s.title)}</option>
           `).join("")}
         </select>
-
         <input
           type="search"
-          placeholder="ابحث في الأسئلة أو الاختيارات..."
+          placeholder="ابحث عن سؤال أو كلمة..."
           value="${escapeHTML(state.bankSearch)}"
           oninput="state.bankSearch = this.value; updateBankResultsDOM();"
         >
       </div>
 
-      <div id="bankQuestionsList">
-        ${renderBankCardsHTML(filtered)}
+      <div id="bankResultsList">
+        ${renderBankItemsHTML(items)}
       </div>
     </div>
   `;
 }
 
-function renderResults() {
-  const history = getResultsHistory();
+function renderResultsPage() {
+  const list = getResultsHistory();
 
   return `
     <div class="panel">
       <div class="panel-header">
-        <h2>🏆 نتائجي (${history.length})</h2>
+        <h2>نتائجي السابقة</h2>
         <div style="display:flex; gap:8px;">
-          ${history.length ? `<button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="clearResultsHistory()">مسح السجل</button>` : ""}
+          ${list.length ? `<button class="btn-secondary" style="width:auto; padding:8px 12px; font-size:13px;" onclick="clearResultsHistory()">مسح السجل</button>` : ""}
           <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع</button>
         </div>
       </div>
 
-      ${!history.length
+      ${list.length === 0
         ? `<div class="empty-msg">لم تقم بحل أي امتحان بعد.</div>`
-        : history.map(r => `
+        : list.map(r => `
             <div class="history-item">
               <div>
                 <div style="font-weight:700; color:var(--text-strong);">${escapeHTML(r.subjectTitle)} — ${escapeHTML(r.examTitle)}</div>
-                <div style="font-size:12px; color:var(--muted); margin-top:3px;">
-                  ${escapeHTML(r.studentName || "")} • ${escapeHTML(r.date)}
-                </div>
+                <div style="font-size:12px; color:var(--muted); margin-top:3px;">${escapeHTML(r.studentName || getUserName())} • ${escapeHTML(r.date)}</div>
               </div>
               <div style="text-align:left;">
-                <strong style="font-size:17px; color:var(--primary);">${r.score}/${r.total}</strong>
+                <strong style="font-size:16px; color:var(--primary);">${r.score} / ${r.total}</strong>
                 <div style="font-size:12px; color:var(--muted);">(${r.percent}%)</div>
               </div>
             </div>
@@ -6453,20 +6657,25 @@ function renderResults() {
 }
 
 function render() {
-  const viewContainer = document.getElementById("appViewContent") || document.getElementById("app");
-  if (!viewContainer) return;
-
-  const userName = getUserName();
-  const hasName = Boolean(userName);
-  const adminActive = isAdmin();
-
+  const app = document.getElementById("appViewContent") || document.getElementById("app");
   const headerActions = document.getElementById("headerActions");
+  const homeBtn = document.getElementById("homeBtn");
   const adminBadge = document.getElementById("adminBadge");
   const adminAuthBtn = document.getElementById("adminAuthBtn");
-  const homeBtn = document.getElementById("homeBtn");
+  const hasUser = Boolean(getUserName());
+  const adminActive = isAdmin();
+
+  if (state.view !== "greeting") {
+    clearGreetingTimer();
+  }
 
   if (headerActions) {
-    headerActions.style.display = (hasName || adminActive || state.view === "adminAuth") ? "flex" : "none";
+    headerActions.style.display = (hasUser || state.view === "adminAuth") ? "flex" : "none";
+  }
+  if (homeBtn) {
+    homeBtn.style.display = (hasUser && state.view !== "home" && state.view !== "name" && state.view !== "greeting")
+      ? "inline-block"
+      : "none";
   }
   if (adminBadge) {
     adminBadge.style.display = adminActive ? "inline-block" : "none";
@@ -6475,45 +6684,47 @@ function render() {
     adminAuthBtn.textContent = adminActive ? "خروج الإدارة" : "دخول الإدارة";
     adminAuthBtn.onclick = adminActive ? logoutAdmin : openAdminAuthView;
   }
-  if (homeBtn) {
-    homeBtn.style.display = (hasName && state.view !== "home" && state.view !== "greeting") ? "inline-block" : "none";
-  }
 
   updateAnnouncementBar();
   updateOnlineBadgeDOM();
   updateFloatingBotUI();
 
-  if (state.view === "adminAuth") {
-    viewContainer.innerHTML = renderAdminAuthScreen();
-    return;
-  }
-
   if (state.view === "name") {
-    viewContainer.innerHTML = renderNameScreen();
+    showRemoteUpdateNotice(false);
+    app.innerHTML = renderNameScreen();
     return;
   }
 
-  if (!hasName) {
-    state.view = "name";
-    viewContainer.innerHTML = renderNameScreen();
+  if (state.view === "adminAuth") {
+    showRemoteUpdateNotice(false);
+    app.innerHTML = renderAdminAuthScreen();
     return;
   }
 
   if (state.view === "greeting") {
-    viewContainer.innerHTML = renderGreetingScreen();
+    showRemoteUpdateNotice(false);
+    app.innerHTML = renderGreetingScreen();
     return;
   }
 
-  if (state.view === "subject") viewContainer.innerHTML = renderSubjectPage();
-  else if (state.view === "exam") viewContainer.innerHTML = renderExam();
-  else if (state.view === "result") viewContainer.innerHTML = renderResult();
-  else if (state.view === "mistakes") viewContainer.innerHTML = renderMistakesPage();
-  else if (state.view === "honor") viewContainer.innerHTML = renderHonorRollPage();
-  else if (state.view === "bank") viewContainer.innerHTML = renderBank();
-  else if (state.view === "results") viewContainer.innerHTML = renderResults();
-  else if (state.view === "manage") viewContainer.innerHTML = renderManage();
-  else if (state.view === "import") viewContainer.innerHTML = renderImport();
-  else viewContainer.innerHTML = renderHome();
+  if (!hasUser) {
+    state.view = "name";
+    app.innerHTML = renderNameScreen();
+    return;
+  }
+
+  showRemoteUpdateNotice(!!pendingRemoteCatalog);
+
+  if (state.view === "home") app.innerHTML = renderHome();
+  else if (state.view === "honor") app.innerHTML = renderHonorRollPage();
+  else if (state.view === "mistakes") app.innerHTML = renderMistakesPage();
+  else if (state.view === "subject") app.innerHTML = renderSubjectPage();
+  else if (state.view === "exam") app.innerHTML = renderExam();
+  else if (state.view === "result") app.innerHTML = renderResult();
+  else if (state.view === "bank") app.innerHTML = renderBank();
+  else if (state.view === "results") app.innerHTML = renderResultsPage();
+  else if (state.view === "manage") app.innerHTML = renderManage();
+  else if (state.view === "import") app.innerHTML = renderImport();
 }
 
 window.showHome = showHome;
@@ -6521,9 +6732,9 @@ window.openSubject = openSubject;
 window.selectSubjectVideo = selectSubjectVideo;
 window.selectSubjectStudyPdf = selectSubjectStudyPdf;
 window.openMistakesView = openMistakesView;
-window.startMistakesPractice = startMistakesPractice;
-window.removeMistakeQuestionById = removeMistakeQuestionById;
 window.clearMistakesForSubject = clearMistakesForSubject;
+window.removeMistakeQuestionById = removeMistakeQuestionById;
+window.startMistakesPractice = startMistakesPractice;
 window.startExam = startExam;
 window.goToQuestion = goToQuestion;
 window.jumpToFirstUnanswered = jumpToFirstUnanswered;
@@ -6532,11 +6743,6 @@ window.openBank = openBank;
 window.openResults = openResults;
 window.openManage = openManage;
 window.openImport = openImport;
-window.openHonorRollView = openHonorRollView;
-window.dismissHonorBanner = dismissHonorBanner;
-window.toggleFloatingBotPanel = toggleFloatingBotPanel;
-window.triggerAssistantQuickPrompt = triggerAssistantQuickPrompt;
-window.submitAssistantQuery = submitAssistantQuery;
 window.openAdminAuthView = openAdminAuthView;
 window.submitAdminLogin = submitAdminLogin;
 window.logoutAdmin = logoutAdmin;
@@ -6544,24 +6750,11 @@ window.selectAnswer = selectAnswer;
 window.nextQuestion = nextQuestion;
 window.prevQuestion = prevQuestion;
 window.finishExam = finishExam;
+window.toggleBankAnswer = toggleBankAnswer;
 window.toggleResultQuestionNote = toggleResultQuestionNote;
 window.toggleAllResultNotes = toggleAllResultNotes;
-window.toggleBankAnswer = toggleBankAnswer;
 window.changeManualImportType = changeManualImportType;
-window.addVideoToSubject = addVideoToSubject;
-window.setVideoPublishedState = setVideoPublishedState;
-window.removeVideoFromSubject = removeVideoFromSubject;
-window.addStudyPdfToSubject = addStudyPdfToSubject;
-window.setStudyPdfPublishedState = setStudyPdfPublishedState;
-window.removeStudyPdfFromSubject = removeStudyPdfFromSubject;
-window.handleSelectEditSubject = handleSelectEditSubject;
-window.saveEditedSubject = saveEditedSubject;
-window.createNewSubject = createNewSubject;
-window.createNewExamInSubject = createNewExamInSubject;
-window.deleteExamFromSubject = deleteExamFromSubject;
-window.exportPlatformData = exportPlatformData;
-window.handleImportData = handleImportData;
-window.importQuickExamCode = importQuickExamCode;
+window.toggleDarkMode = toggleDarkMode;
 window.handlePdfUpload = handlePdfUpload;
 window.handleImagesUpload = handleImagesUpload;
 window.autoParseDrafts = autoParseDrafts;
@@ -6575,27 +6768,56 @@ window.removeDraftOption = removeDraftOption;
 window.saveDraftToSubject = saveDraftToSubject;
 window.saveAllDraftsToSubject = saveAllDraftsToSubject;
 window.addManualQuestionFromForm = addManualQuestionFromForm;
-window.toggleDarkMode = toggleDarkMode;
-window.updateBankResultsDOM = updateBankResultsDOM;
-window.submitUserName = submitUserName;
+window.importQuickExamCode = importQuickExamCode;
+window.handleSelectEditSubject = handleSelectEditSubject;
+window.saveEditedSubject = saveEditedSubject;
+window.createNewSubject = createNewSubject;
+window.createNewExamInSubject = createNewExamInSubject;
+window.deleteExamFromSubject = deleteExamFromSubject;
+window.addVideoToSubject = addVideoToSubject;
+window.setVideoPublishedState = setVideoPublishedState;
+window.removeVideoFromSubject = removeVideoFromSubject;
+window.addStudyPdfToSubject = addStudyPdfToSubject;
+window.setStudyPdfPublishedState = setStudyPdfPublishedState;
+window.removeStudyPdfFromSubject = removeStudyPdfFromSubject;
+window.exportPlatformData = exportPlatformData;
+window.handleImportData = handleImportData;
 window.openNameScreen = openNameScreen;
+window.submitUserName = submitUserName;
 window.submitSuggestion = submitSuggestion;
 window.deleteSuggestion = deleteSuggestion;
 window.clearVisitorLogs = clearVisitorLogs;
 window.bindCurrentDeviceAsAdmin = bindCurrentDeviceAsAdmin;
 window.copyAdminDirectLink = copyAdminDirectLink;
 window.clearResultsHistory = clearResultsHistory;
-window.toggleOnlineDrawer = toggleOnlineDrawer;
-window.closeOnlineDrawer = closeOnlineDrawer;
-window.hideZekrToast = hideZekrToast;
 window.skipGreeting = skipGreeting;
 window.continueFromGreeting = continueFromGreeting;
+window.hideZekrToast = hideZekrToast;
+window.toggleOnlineDrawer = () => {
+  toggleOnlineDrawer();
+  updateOnlineBadgeDOM();
+};
+window.closeOnlineDrawer = () => {
+  closeOnlineDrawer();
+  updateOnlineBadgeDOM();
+};
+window.toggleCollapseSection = toggleCollapseSection;
+window.updateBankResultsDOM = updateBankResultsDOM;
+window.startEditSlot = startEditSlot;
+window.cancelEditSlot = cancelEditSlot;
+window.saveEditedSlot = saveEditedSlot;
+window.deleteSlotQuestion = deleteSlotQuestion;
 window.resolveConfirmModal = resolveConfirmModal;
 window.applyPendingRemoteCatalog = applyPendingRemoteCatalog;
-window.toggleCollapseSection = toggleCollapseSection;
 window.publishAnnouncement = publishAnnouncement;
 window.removeAnnouncement = removeAnnouncement;
 window.closeAnnouncementBar = closeAnnouncementBar;
+window.openHonorRollView = openHonorRollView;
+window.dismissHonorBanner = dismissHonorBanner;
+window.toggleFloatingBotPanel = toggleFloatingBotPanel;
+window.toggleFloatingBotExpand = toggleFloatingBotExpand;
+window.triggerAssistantQuickPrompt = triggerAssistantQuickPrompt;
+window.submitAssistantQuery = submitAssistantQuery;
 
 initDefaultView();
 render();
@@ -6604,20 +6826,15 @@ startZekrReminderLoop();
 onAuthStateChanged(auth, (user) => {
   currentAuthUser = user || null;
   authReady = true;
-  if (isAdmin() && !getUserName()) {
-    setUserName(OWNER_DISPLAY_NAME);
-    if (state.view === "name") {
-      state.view = "home";
-    }
-  }
   ensureAdminPresenceListener();
-  sendOnlineHeartbeat();
+  if (isAdmin()) {
+    sendOnlineHeartbeat();
+  }
   render();
 });
 
 initCloudCatalog();
 initOnlinePresence();
 </script>
-
 </body>
 </html>
