@@ -1415,6 +1415,49 @@ footer {
 .remote-notice-bar.show {
   display: flex;
 }
+
+.grading-box {
+  background: var(--surface-alt);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 18px;
+}
+.mode-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+.mode-pill {
+  width: auto;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: var(--surface);
+  color: var(--text);
+  border: 1.5px solid var(--border);
+}
+.mode-pill.active {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+.grading-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.grading-stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+}
+.grading-stat-card .k { font-size: 12px; color: var(--muted); }
+.grading-stat-card .v { font-size: 20px; font-weight: 800; color: var(--heading); margin-top: 2px; }
 </style>
 </head>
 
@@ -2285,6 +2328,7 @@ function defaultCatalogData() {
     slotCapacity: {},
     subjectVideos: {},
     subjectStudyPdfs: {},
+    examGradingConfigs: {},
     visitorLogs: [],
     suggestions: []
   };
@@ -3502,6 +3546,181 @@ function renderAdminAuthScreen() {
   `;
 }
 
+
+function roundGrade2(n) {
+  return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+}
+
+function getExamGradingConfig(subjectId, examId, totalQuestionsCount = 0) {
+  const key = `${subjectId}::${examId}`;
+  const existing = catalogData.examGradingConfigs && catalogData.examGradingConfigs[key];
+  return {
+    totalScore: existing && Number(existing.totalScore) > 0 ? Number(existing.totalScore) : Math.max(10, Number(totalQuestionsCount) || 10),
+    scoringMode: (existing && existing.scoringMode) || "auto_by_type",
+    objectiveSharePct: existing && existing.objectiveSharePct !== undefined ? Number(existing.objectiveSharePct) : 60,
+    autoNormalize: existing && existing.autoNormalize !== undefined ? Boolean(existing.autoNormalize) : true,
+    questionWeights: (existing && existing.questionWeights && typeof existing.questionWeights === "object") ? existing.questionWeights : {}
+  };
+}
+
+function computeExamQuestionWeights(questions, cfg) {
+  const qs = Array.isArray(questions) ? questions : [];
+  const totalScore = Math.max(0, Number(cfg.totalScore) || 0);
+  const objIndices = [];
+  const essayIndices = [];
+  qs.forEach((q, idx) => {
+    if (q.type === "essay") essayIndices.push(idx);
+    else objIndices.push(idx);
+  });
+
+  const weights = {};
+  let objPool = 0;
+  let essayPool = 0;
+
+  if (cfg.scoringMode === "percentage") {
+    const pct = Math.max(0, Math.min(100, Number(cfg.objectiveSharePct) || 0));
+    if (objIndices.length && essayIndices.length) {
+      objPool = roundGrade2((totalScore * pct) / 100);
+      essayPool = roundGrade2(totalScore - objPool);
+    } else if (objIndices.length) {
+      objPool = totalScore;
+    } else {
+      essayPool = totalScore;
+    }
+  } else if (cfg.scoringMode === "manual_per_question") {
+    const customMap = cfg.questionWeights || {};
+    objIndices.forEach(i => {
+      const w = Math.max(0, Number(customMap[String(i)] ?? 1) || 0);
+      weights[i] = w;
+      objPool = roundGrade2(objPool + w);
+    });
+    essayIndices.forEach(i => {
+      const fallback = Math.max(1, Number(qs[i]?.maxScore) || 5);
+      const w = Math.max(0, Number(customMap[String(i)] ?? fallback) || 0);
+      weights[i] = w;
+      essayPool = roundGrade2(essayPool + w);
+    });
+    const actualSum = roundGrade2(objPool + essayPool);
+    if (cfg.autoNormalize && actualSum > 0 && Math.abs(actualSum - totalScore) > 0.001) {
+      const factor = totalScore / actualSum;
+      let running = 0;
+      qs.forEach((_, idx) => {
+        if (idx === qs.length - 1) {
+          weights[idx] = roundGrade2(Math.max(0, totalScore - running));
+        } else {
+          weights[idx] = roundGrade2((weights[idx] || 0) * factor);
+          running = roundGrade2(running + weights[idx]);
+        }
+      });
+    }
+    const finalSum = roundGrade2(Object.values(weights).reduce((a, b) => a + b, 0));
+    return { weights, objPool, essayPool, actualSum: finalSum, diff: roundGrade2(totalScore - finalSum), objCount: objIndices.length, essayCount: essayIndices.length };
+  } else {
+    if (objIndices.length && essayIndices.length) {
+      objPool = roundGrade2(totalScore / 2);
+      essayPool = roundGrade2(totalScore - objPool);
+    } else if (objIndices.length) {
+      objPool = totalScore;
+    } else {
+      essayPool = totalScore;
+    }
+  }
+
+  const distPool = (indices, pool) => {
+    if (!indices.length) return;
+    const base = roundGrade2(pool / indices.length);
+    let sumBefore = 0;
+    indices.forEach((qIdx, pos) => {
+      if (pos === indices.length - 1) {
+        weights[qIdx] = roundGrade2(pool - sumBefore);
+      } else {
+        weights[qIdx] = base;
+        sumBefore = roundGrade2(sumBefore + base);
+      }
+    });
+  };
+  distPool(objIndices, objPool);
+  distPool(essayIndices, essayPool);
+
+  const actualSum = roundGrade2(objPool + essayPool);
+  return { weights, objPool, essayPool, actualSum, diff: roundGrade2(totalScore - actualSum), objCount: objIndices.length, essayCount: essayIndices.length };
+}
+
+async function saveExamGradingConfig(subjectId, examId, patch) {
+  if (!isAdmin() || !subjectId || !examId) return;
+  const key = `${subjectId}::${examId}`;
+  const current = getExamGradingConfig(subjectId, examId);
+  const next = JSON.parse(JSON.stringify(catalogData));
+  if (!next.examGradingConfigs || typeof next.examGradingConfigs !== "object") next.examGradingConfigs = {};
+  next.examGradingConfigs[key] = { ...current, ...patch };
+  await persistCatalog(next);
+  state.manageMsg = "تم حفظ إعدادات الدرجة الكلية وتوزيع الموضوعي والمقالي.";
+  render();
+}
+
+function renderExamGradingPanel(filterSubj, activeExam) {
+  if (!filterSubj || !activeExam) return "";
+  const filledQs = activeExam.questions.filter(q => !q.__isEmptySlot);
+  const cfg = getExamGradingConfig(filterSubj.id, activeExam.id, filledQs.length);
+  const calc = computeExamQuestionWeights(filledQs, cfg);
+  const key = `${filterSubj.id}::${activeExam.id}`;
+
+  return `
+    <div class="grading-box" style="margin-top:16px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+        <div>
+          <h4 style="color:var(--heading); margin:0;">🎯 إعداد الدرجة الكلية وتوزيع الموضوعي والمقالي</h4>
+          <div style="font-size:12px; color:var(--muted);">الامتحان المحدد: ${escapeHTML(activeExam.title)} (${filledQs.length} سؤال)</div>
+        </div>
+        <span class="badge">${calc.diff === 0 ? "متطابق مع الدرجة الكلية ✓" : `الفارق: ${calc.diff}`}</span>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>الدرجة الكلية للامتحان</label>
+          <input id="gradingTotalScore_${escapeHTML(key)}" type="number" min="0" step="0.5" value="${cfg.totalScore}">
+        </div>
+        <div class="field">
+          <label>مواءمة الكسور العشرية تلقائيًا</label>
+          <select id="gradingAutoNorm_${escapeHTML(key)}" style="width:100%;">
+            <option value="true" ${cfg.autoNormalize ? "selected" : ""}>نعم (مطابقة دقيقة للدرجة الكلية)</option>
+            <option value="false" ${!cfg.autoNormalize ? "selected" : ""}>لا</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="mode-pills">
+        <button type="button" class="mode-pill ${cfg.scoringMode === "auto_by_type" ? "active" : ""}" onclick="saveExamGradingConfig('${escapeHTML(filterSubj.id)}','${escapeHTML(activeExam.id)}',{scoringMode:'auto_by_type'})">تلقائي حسب النوع</button>
+        <button type="button" class="mode-pill ${cfg.scoringMode === "percentage" ? "active" : ""}" onclick="saveExamGradingConfig('${escapeHTML(filterSubj.id)}','${escapeHTML(activeExam.id)}',{scoringMode:'percentage'})">توزيع بالنسبة المئوية (%)</button>
+        <button type="button" class="mode-pill ${cfg.scoringMode === "manual_per_question" ? "active" : ""}" onclick="saveExamGradingConfig('${escapeHTML(filterSubj.id)}','${escapeHTML(activeExam.id)}',{scoringMode:'manual_per_question'})">يدوي لكل سؤال</button>
+      </div>
+
+      ${cfg.scoringMode === "percentage" ? `
+        <div class="field">
+          <label>نسبة الموضوعي: <strong>${cfg.objectiveSharePct}%</strong> — نسبة المقالي: <strong>${100 - cfg.objectiveSharePct}%</strong></label>
+          <input id="gradingObjPct_${escapeHTML(key)}" type="range" min="0" max="100" value="${cfg.objectiveSharePct}" style="width:100%;">
+        </div>
+      ` : ""}
+
+      <div class="grading-stats-grid">
+        <div class="grading-stat-card"><div class="k">الموضوعي (${calc.objCount})</div><div class="v">${calc.objPool}</div></div>
+        <div class="grading-stat-card"><div class="k">المقالي (${calc.essayCount})</div><div class="v">${calc.essayPool}</div></div>
+        <div class="grading-stat-card"><div class="k">المجموع الفعلي</div><div class="v">${calc.actualSum}</div></div>
+      </div>
+
+      <div style="margin-top:12px;">
+        <button type="button" class="btn-success" style="width:auto; padding:8px 16px;" onclick="(function(){
+          const t = Number(document.getElementById('gradingTotalScore_${escapeHTML(key)}')?.value) || 0;
+          const an = document.getElementById('gradingAutoNorm_${escapeHTML(key)}')?.value === 'true';
+          const pctEl = document.getElementById('gradingObjPct_${escapeHTML(key)}');
+          const pct = pctEl ? Number(pctEl.value) : ${cfg.objectiveSharePct};
+          saveExamGradingConfig('${escapeHTML(filterSubj.id)}','${escapeHTML(activeExam.id)}',{ totalScore: Math.max(0, t), autoNormalize: an, objectiveSharePct: Math.max(0, Math.min(100, pct)) });
+        })()">حفظ إعدادات الدرجات</button>
+      </div>
+    </div>
+  `;
+}
+
 function initDefaultView() {
   applyTheme();
   const savedName = getUserName();
@@ -3991,18 +4210,22 @@ async function finishExam() {
     state.isGradingEssays = false;
   }
 
-  let total = 0;
+  const gradingCfg = getExamGradingConfig(subj.id, exam.id, qs.length);
+  const weightCalc = computeExamQuestionWeights(qs, gradingCfg);
+  let total = roundGrade2(gradingCfg.totalScore || 0);
   let score = 0;
 
   const details = qs.map((item, idx) => {
     const userAns = state.answers[idx];
     if (item.type === "essay") {
-      const maxScore = Math.max(1, Number(item.maxScore) || 5);
-      total += maxScore;
+      const qWeight = Number(weightCalc.weights[idx] ?? item.maxScore ?? 5);
+      const maxScore = Math.max(0.5, qWeight);
       const aiRes = aiGrades[String(idx)];
       if (aiRes) {
-        const earned = Math.max(0, Math.min(maxScore, Number(aiRes.score) || 0));
-        score += earned;
+        const rawMax = Math.max(1, Number(item.maxScore) || 5);
+        const ratio = Math.max(0, Math.min(1, (Number(aiRes.score) || 0) / rawMax));
+        const earned = roundGrade2(ratio * maxScore);
+        score = roundGrade2(score + earned);
         const isCorrect = Boolean(aiRes.isCorrect) || earned >= maxScore * 0.5;
         if (isCorrect && isMistakesReview) {
           removeMistakeQuestion(subj.id, item.q);
@@ -4039,10 +4262,10 @@ async function finishExam() {
       };
     }
 
-    total += 1;
+    const qWeight = Number(weightCalc.weights[idx] ?? 1);
     const isCorrect = userAns === item.answer;
     if (isCorrect) {
-      score++;
+      score = roundGrade2(score + qWeight);
       if (isMistakesReview) {
         removeMistakeQuestion(subj.id, item.q);
       }
@@ -6083,6 +6306,8 @@ function renderManage() {
         ` : ""}
       </div>
 
+      ${renderExamGradingPanel(filterSubj, activeExam)}
+
       <div class="draft-card">
         ${renderCollapseHeader("💬 رسالة تظهر أعلى المنصة", state.collapseAnnouncement, "collapseAnnouncement")}
         ${!state.collapseAnnouncement ? `
@@ -7153,7 +7378,8 @@ Object.assign(window, {
   toggleCollapseSection,
   openAdminAuthView,
   submitAdminLogin,
-  logoutAdmin
+  logoutAdmin,
+  saveExamGradingConfig
 });
 
 initDefaultView();
