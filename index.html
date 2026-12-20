@@ -1518,6 +1518,34 @@ const ADMIN_EMAIL_STORAGE_KEY = "try_luck_admin_email_v1";
 const ALLOWED_ADMIN_EMAILS = [];
 
 const MAX_QUESTIONS_PER_EXAM = 50;
+const ESSAY_AI_WORKER_URL = "https://exam-ai-grader.yousefelmery15.workers.dev";
+
+async function gradeEssayQuestionsWithAI(essayItems) {
+  if (!Array.isArray(essayItems) || essayItems.length === 0) return {};
+  try {
+    const res = await fetch(ESSAY_AI_WORKER_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items: essayItems })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const map = {};
+    for (const r of (Array.isArray(data.results) ? data.results : [])) {
+      if (r && r.id !== undefined) {
+        map[String(r.id)] = {
+          score: Number(r.score) || 0,
+          isCorrect: Boolean(r.isCorrect),
+          feedback: String(r.feedback || "")
+        };
+      }
+    }
+    return map;
+  } catch (err) {
+    console.warn("Essay AI grading fallback:", err);
+    return {};
+  }
+}
 const ONLINE_TTL_MS = 120 * 1000;
 
 const AZKAR_LIST = [
@@ -3278,6 +3306,9 @@ let state = {
   tfAns: 0,
   mcqAns: 0,
   qNote: "",
+  essayModelAnswer: "",
+  essayMaxScore: 5,
+  isGradingEssays: false,
   adminEmailInput: "",
   adminPasswordInput: "",
   adminAuthError: "",
@@ -3888,6 +3919,14 @@ function openImport() {
 function selectAnswer(qIndex, optIndex) {
   state.answers[qIndex] = optIndex;
   saveActiveExamDraft();
+  if (typeof optIndex === "string") {
+    const draft = readJsonStorage(EXAM_DRAFT_KEY, null);
+    if (draft) {
+      draft.answers = state.answers;
+      try { localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(draft)); } catch {}
+    }
+    return;
+  }
   render();
 }
 
@@ -3918,7 +3957,7 @@ async function finishExam() {
   if (!subj || !exam || !qs.length) return;
   const durationMs = Number(exam.durationMinutes || 0) * 60 * 1000;
   const timeExpired = durationMs > 0 && state.examStartedAt && Date.now() - state.examStartedAt >= durationMs;
-  const unanswered = qs.map((_, i) => i).filter(i => state.answers[i] === undefined);
+  const unanswered = qs.map((_, i) => i).filter(i => !isAnsweredValue(state.answers[i]));
   if (unanswered.length && !timeExpired) {
     state.currentIndex = unanswered[0];
     alert(`لا يمكن تسليم الامتحان قبل الإجابة عن جميع الأسئلة. متبقي ${unanswered.length} سؤال.`);
@@ -3926,11 +3965,76 @@ async function finishExam() {
     return;
   }
 
-  const total = qs.length;
+  const essayPayload = [];
+  qs.forEach((item, idx) => {
+    if (item.type === "essay") {
+      essayPayload.push({
+        id: String(idx),
+        question: item.q,
+        modelAnswer: item.modelAnswer || item.note || "",
+        maxScore: Number(item.maxScore) || 5,
+        studentAnswer: String(state.answers[idx] || "").trim()
+      });
+    }
+  });
+
+  let aiGrades = {};
+  if (essayPayload.length > 0) {
+    state.isGradingEssays = true;
+    render();
+    aiGrades = await gradeEssayQuestionsWithAI(essayPayload);
+    state.isGradingEssays = false;
+  }
+
+  let total = 0;
   let score = 0;
 
   const details = qs.map((item, idx) => {
     const userAns = state.answers[idx];
+    if (item.type === "essay") {
+      const maxScore = Math.max(1, Number(item.maxScore) || 5);
+      total += maxScore;
+      const aiRes = aiGrades[String(idx)];
+      if (aiRes) {
+        const earned = Math.max(0, Math.min(maxScore, Number(aiRes.score) || 0));
+        score += earned;
+        const isCorrect = Boolean(aiRes.isCorrect) || earned >= maxScore * 0.5;
+        if (isCorrect && isMistakesReview) {
+          removeMistakeQuestion(subj.id, item.q);
+        } else if (!isCorrect) {
+          recordMistakeQuestion(subj.id, subj.title, item);
+        }
+        return {
+          type: "essay",
+          q: item.q,
+          options: [],
+          userAns: String(userAns || ""),
+          correctAns: 0,
+          isCorrect,
+          earnedScore: earned,
+          maxScore,
+          aiFeedback: aiRes.feedback || "",
+          modelAnswer: item.modelAnswer || item.note || "",
+          note: item.note || ""
+        };
+      }
+      return {
+        type: "essay",
+        q: item.q,
+        options: [],
+        userAns: String(userAns || ""),
+        correctAns: 0,
+        isCorrect: false,
+        pendingReview: true,
+        earnedScore: 0,
+        maxScore,
+        aiFeedback: "تعذر التصحيح التلقائي الآن؛ الإجابة محفوظة للمراجعة.",
+        modelAnswer: item.modelAnswer || item.note || "",
+        note: item.note || ""
+      };
+    }
+
+    total += 1;
     const isCorrect = userAns === item.answer;
     if (isCorrect) {
       score++;
@@ -3941,6 +4045,7 @@ async function finishExam() {
       recordMistakeQuestion(subj.id, subj.title, item);
     }
     return {
+      type: item.type || "mcq",
       q: item.q,
       options: item.options,
       userAns: userAns !== undefined ? userAns : null,
@@ -4001,7 +4106,7 @@ function toggleBankAnswer(key) {
 }
 
 function changeManualImportType(nextType) {
-  state.importType = nextType === "tf" ? "tf" : "mcq";
+  state.importType = (nextType === "tf" || nextType === "essay") ? nextType : "mcq";
   state.tfAns = 0;
   state.mcqAns = 0;
   const box = document.getElementById("manualQuestionFieldsBox");
@@ -5072,7 +5177,8 @@ async function addManualQuestionFromForm() {
   }
 
   const typeSelect = document.getElementById("manualImportTypeSelect");
-  const currentType = (typeSelect ? typeSelect.value : state.importType) === "tf" ? "tf" : "mcq";
+  const rawType = typeSelect ? typeSelect.value : state.importType;
+  const currentType = (rawType === "tf" || rawType === "essay") ? rawType : "mcq";
   state.importType = currentType;
 
   const qInput = document.getElementById("manualQTextInput");
@@ -5098,7 +5204,21 @@ async function addManualQuestionFromForm() {
   }
 
   let questionObj;
-  if (currentType === "tf") {
+  if (currentType === "essay") {
+    const modelAnsEl = document.getElementById("manualEssayModelAns");
+    const maxScoreEl = document.getElementById("manualEssayMaxScore");
+    const modelAnswer = ((modelAnsEl ? modelAnsEl.value : state.essayModelAnswer) || note || "").trim();
+    const maxScore = Math.max(1, Number(maxScoreEl ? maxScoreEl.value : state.essayMaxScore) || 5);
+    questionObj = {
+      type: "essay",
+      q,
+      options: [],
+      answer: 0,
+      modelAnswer,
+      maxScore,
+      note: note || modelAnswer
+    };
+  } else if (currentType === "tf") {
     const ansVal = tfSelect ? Number(tfSelect.value) : Number(state.tfAns);
     questionObj = {
       type: "tf",
@@ -5138,6 +5258,7 @@ async function addManualQuestionFromForm() {
   state.opt2 = "";
   state.opt3 = "";
   state.qNote = "";
+  state.essayModelAnswer = "";
 
   await persistCatalog(next);
   const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
@@ -6210,6 +6331,18 @@ function renderManage() {
 }
 
 function renderManualQuestionOptionsFields() {
+  if (state.importType === "essay") {
+    return `
+      <div class="field">
+        <label>نموذج الإجابة (يعتمد عليه الذكاء الاصطناعي في فهم أسلوب الطالب):</label>
+        <textarea id="manualEssayModelAns" rows="3" placeholder="اكتب الفكرة أو العناصر الأساسية للإجابة النموذجية..." oninput="state.essayModelAnswer = this.value;">${escapeHTML(state.essayModelAnswer || "")}</textarea>
+      </div>
+      <div class="field">
+        <label>الدرجة القصوى للسؤال:</label>
+        <input id="manualEssayMaxScore" type="number" min="1" max="50" value="${Number(state.essayMaxScore) || 5}" oninput="state.essayMaxScore = Number(this.value) || 5;">
+      </div>
+    `;
+  }
   if (state.importType === "tf") {
     return `
       <div class="field">
@@ -6434,6 +6567,7 @@ function renderImport() {
           <select id="manualImportTypeSelect" style="width:100%;" onchange="changeManualImportType(this.value);">
             <option value="mcq" ${state.importType === "mcq" ? "selected" : ""}>اختيار من متعدد</option>
             <option value="tf" ${state.importType === "tf" ? "selected" : ""}>صح أو خطأ</option>
+            <option value="essay" ${state.importType === "essay" ? "selected" : ""}>سؤال مقالي (تصحيح AI)</option>
           </select>
         </div>
 
@@ -6486,7 +6620,8 @@ function renderExam() {
   if (state.currentIndex >= qs.length) state.currentIndex = 0;
   const q = qs[state.currentIndex];
   const userAns = state.answers[state.currentIndex];
-  const answeredCount = qs.reduce((n, _, i) => n + (state.answers[i] !== undefined ? 1 : 0), 0);
+  const isAnsweredValue = (val) => typeof val === "string" ? val.trim().length > 0 : val !== undefined && val !== null;
+  const answeredCount = qs.reduce((n, _, i) => n + (isAnsweredValue(state.answers[i]) ? 1 : 0), 0);
   const percentProgress = Math.round(((state.currentIndex + 1) / qs.length) * 100);
   const hasUnanswered = answeredCount < qs.length;
   const examDurationMs = Number(exam.durationMinutes || 0) * 60000;
@@ -6525,22 +6660,29 @@ function renderExam() {
 
       <div class="question-box">
         <div class="question-text">${escapeHTML(q.q)}</div>
-        <div class="options">
-          ${q.options.map((opt, idx) => {
-            const checked = userAns === idx;
-            return `
-              <label class="option-label ${checked ? "selected" : ""}">
-                <input
-                  type="radio"
-                  name="q_${state.currentIndex}"
-                  ${checked ? "checked" : ""}
-                  onchange="selectAnswer(${state.currentIndex}, ${idx})"
-                >
-                <span>${escapeHTML(opt)}</span>
-              </label>
-            `;
-          }).join("")}
-        </div>
+        ${q.type === "essay" ? `
+          <textarea
+            placeholder="اكتب إجابتك بأسلوبك هنا..."
+            oninput="selectAnswer(${state.currentIndex}, this.value);"
+          >${escapeHTML(typeof userAns === "string" ? userAns : "")}</textarea>
+        ` : `
+          <div class="options">
+            ${q.options.map((opt, idx) => {
+              const checked = userAns === idx;
+              return `
+                <label class="option-label ${checked ? "selected" : ""}">
+                  <input
+                    type="radio"
+                    name="q_${state.currentIndex}"
+                    ${checked ? "checked" : ""}
+                    onchange="selectAnswer(${state.currentIndex}, ${idx})"
+                  >
+                  <span>${escapeHTML(opt)}</span>
+                </label>
+              `;
+            }).join("")}
+          </div>
+        `}
       </div>
 
       <div class="nav-actions">
@@ -6598,6 +6740,31 @@ function renderResult() {
       ${res.details.map((d, i) => {
         const noteKey = `res_q_${i}`;
         const isNoteShown = !!state.revealedNotes[noteKey];
+        if (d.type === "essay") {
+          return `
+            <div class="review-card ${d.pendingReview ? "" : (d.isCorrect ? "correct" : "wrong")}">
+              <div style="font-weight:700; margin-bottom:6px;">
+                ${i + 1}. ${escapeHTML(d.q)} — <span class="badge">${d.pendingReview ? "قيد المراجعة" : `${d.earnedScore} / ${d.maxScore}`}</span>
+              </div>
+              <div style="font-size:13.5px; margin-bottom:6px;">
+                إجابتك: <strong>${escapeHTML(d.userAns || "لم يتم كتابة إجابة")}</strong>
+              </div>
+              ${d.aiFeedback ? `<div class="answer-box">🤖 <strong>تقييم الذكاء الاصطناعي:</strong> ${escapeHTML(d.aiFeedback)}</div>` : ""}
+              ${isNoteShown && d.modelAnswer ? `<div class="answer-box" style="margin-top:6px;">💡 <strong>نموذج الإجابة:</strong> ${escapeHTML(d.modelAnswer)}</div>` : ""}
+              <div style="margin-top:8px;">
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  style="width:auto; padding:4px 10px; font-size:11.5px;"
+                  onclick="toggleResultQuestionNote(${i})"
+                >
+                  ${isNoteShown ? "إخفاء نموذج الإجابة" : "إظهار نموذج الإجابة"}
+                </button>
+              </div>
+            </div>
+          `;
+        }
+
         const correctOptText = d.options[d.correctAns] ?? "";
         const userOptText = d.userAns !== null ? (d.options[d.userAns] ?? "") : "لم يتم اختيار إجابة";
 
