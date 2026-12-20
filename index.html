@@ -1598,7 +1598,22 @@ async function gradeEssayQuestionsWithAI(essayItems, onProgress) {
         signal: controller.signal
       });
       clearTimeout(timeoutId);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        let errDetail = `HTTP ${res.status}`;
+        try {
+          const errJson = await res.json();
+          const parts = [
+            errJson.geminiStatus ? `gemini=${errJson.geminiStatus}` : "",
+            errJson.error || "",
+            errJson.geminiBody || ""
+          ].filter(Boolean);
+          if (parts.length) errDetail = `HTTP ${res.status} (${parts.join(" | ")})`;
+        } catch {
+          const txt = await res.text().catch(() => "");
+          if (txt) errDetail = `HTTP ${res.status} (${txt.slice(0, 400)})`;
+        }
+        throw new Error(errDetail);
+      }
       const data = await res.json();
       const list = Array.isArray(data.results) ? data.results : [];
       for (const r of list) {
