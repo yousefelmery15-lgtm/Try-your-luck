@@ -3946,6 +3946,11 @@ function prevQuestion() {
   }
 }
 
+function isAnsweredValue(val) {
+  if (typeof val === "string") return val.trim().length > 0;
+  return val !== undefined && val !== null;
+}
+
 async function finishExam() {
   const subj = getSubjectById(state.subjectId, false, false);
   const isMistakesReview = state.isMistakesMode || state.examId === "__mistakes_review__";
@@ -4077,6 +4082,7 @@ async function finishExam() {
   const sentToHonorApproval = exam.honorEnabled === false ? false : await submitHonorCandidateIfEligible(record);
   state.revealedNotes = {};
   state.showAllResultNotes = false;
+  state.examAutoSubmitting = false;
   state.lastResult = { ...record, details, isMistakesReview, sentToHonorApproval };
   state.view = "result";
   render();
@@ -4647,10 +4653,13 @@ async function importQuickExamCode() {
   for (const item of list) {
     if (!item || !String(item.q || "").trim()) continue;
     const isTf = item.type === "tf";
-    const opts = isTf
-      ? ["صح", "خطأ"]
-      : (Array.isArray(item.options) ? item.options.map(o => String(o || "").trim()).filter(Boolean) : []);
-    if (opts.length < 2) continue;
+    const isEssay = item.type === "essay";
+    const opts = isEssay
+      ? []
+      : (isTf
+          ? ["صح", "خطأ"]
+          : (Array.isArray(item.options) ? item.options.map(o => String(o || "").trim()).filter(Boolean) : []));
+    if (!isEssay && opts.length < 2) continue;
     const ans = Number(item.answer);
     const safeAns = !Number.isNaN(ans) && ans >= 0 && ans < opts.length ? ans : 0;
 
@@ -4658,13 +4667,23 @@ async function importQuickExamCode() {
       next,
       subj.id,
       examId,
-      {
-        type: isTf ? "tf" : "mcq",
-        q: String(item.q).trim(),
-        options: opts,
-        answer: safeAns,
-        note: String(item.note || "").trim()
-      },
+      isEssay
+        ? {
+            type: "essay",
+            q: String(item.q).trim(),
+            options: [],
+            answer: 0,
+            modelAnswer: String(item.modelAnswer || item.note || "").trim(),
+            maxScore: Math.max(1, Number(item.maxScore) || 5),
+            note: String(item.note || item.modelAnswer || "").trim()
+          }
+        : {
+            type: isTf ? "tf" : "mcq",
+            q: String(item.q).trim(),
+            options: opts,
+            answer: safeAns,
+            note: String(item.note || "").trim()
+          },
       createdExams
     );
     added++;
@@ -5139,6 +5158,25 @@ async function saveAllDraftsToSubject() {
   let savedCount = 0;
   for (const draft of state.drafts) {
     if (!draft.q || !draft.q.trim()) continue;
+    if (draft.type === "essay") {
+      placeQuestionWithAuto50Cap(
+        next,
+        subj.id,
+        examId,
+        {
+          type: "essay",
+          q: draft.q.trim(),
+          options: [],
+          answer: 0,
+          modelAnswer: (draft.modelAnswer || draft.note || "").trim(),
+          maxScore: Math.max(1, Number(draft.maxScore) || 5),
+          note: (draft.note || draft.modelAnswer || "").trim()
+        },
+        createdExams
+      );
+      savedCount++;
+      continue;
+    }
     const cleanOpts = draft.options.map(o => o.trim()).filter(Boolean);
     if (cleanOpts.length < 2) continue;
     const safeAns = Number(draft.answer) < cleanOpts.length ? Number(draft.answer) : 0;
@@ -6606,9 +6644,10 @@ function renderExam() {
       const activeExam = getExamById(state.subjectId, state.examId, false);
       const limit = Number(activeExam?.durationMinutes || 0) * 60000;
       if (limit > 0 && state.examStartedAt && Date.now() - state.examStartedAt >= limit) {
+        clearInterval(examClockIntervalId);
+        examClockIntervalId = null;
         if (!state.examAutoSubmitting) {
           state.examAutoSubmitting = true;
-          alert("انتهى وقت الامتحان، وسيتم تسجيل إجاباتك الحالية.");
           finishExam();
         }
         return;
@@ -6620,7 +6659,6 @@ function renderExam() {
   if (state.currentIndex >= qs.length) state.currentIndex = 0;
   const q = qs[state.currentIndex];
   const userAns = state.answers[state.currentIndex];
-  const isAnsweredValue = (val) => typeof val === "string" ? val.trim().length > 0 : val !== undefined && val !== null;
   const answeredCount = qs.reduce((n, _, i) => n + (isAnsweredValue(state.answers[i]) ? 1 : 0), 0);
   const percentProgress = Math.round(((state.currentIndex + 1) / qs.length) * 100);
   const hasUnanswered = answeredCount < qs.length;
@@ -6811,7 +6849,10 @@ function renderResult() {
       }).join("")}
 
       <div class="nav-actions">
-        <button onclick="startExam('${escapeHTML(state.subjectId)}', '${escapeHTML(state.examId)}')">إعادة الامتحان</button>
+        ${res.isMistakesReview
+          ? `<button onclick="startMistakesPractice('${escapeHTML(state.subjectId)}')">إعادة مراجعة الأخطاء</button>`
+          : `<button onclick="startExam('${escapeHTML(state.subjectId)}', '${escapeHTML(state.examId)}')">إعادة الامتحان</button>`
+        }
         <button class="btn-secondary" onclick="openSubject('${escapeHTML(state.subjectId)}')">امتحانات المادة</button>
         <button class="btn-secondary" onclick="showHome()">الرئيسية</button>
       </div>
