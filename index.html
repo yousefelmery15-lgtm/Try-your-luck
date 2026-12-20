@@ -1563,31 +1563,64 @@ const ALLOWED_ADMIN_EMAILS = [];
 const MAX_QUESTIONS_PER_EXAM = 50;
 const ESSAY_AI_WORKER_URL = "https://exam-ai-grader.yousefelmery15.workers.dev";
 
-async function gradeEssayQuestionsWithAI(essayItems) {
-  if (!Array.isArray(essayItems) || essayItems.length === 0) return {};
-  try {
-    const res = await fetch(ESSAY_AI_WORKER_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items: essayItems })
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    const map = {};
-    for (const r of (Array.isArray(data.results) ? data.results : [])) {
-      if (r && r.id !== undefined) {
-        map[String(r.id)] = {
-          score: Number(r.score) || 0,
-          isCorrect: Boolean(r.isCorrect),
-          feedback: String(r.feedback || "")
-        };
-      }
-    }
-    return map;
-  } catch (err) {
-    console.warn("Essay AI grading fallback:", err);
-    return {};
+async function gradeEssayQuestionsWithAI(essayItems, onProgress) {
+  if (!Array.isArray(essayItems) || essayItems.length === 0) {
+    return { results: {}, error: "" };
   }
+
+  const map = {};
+  const errors = [];
+  const total = essayItems.length;
+  let done = 0;
+
+  if (typeof onProgress === "function") onProgress(done, total);
+
+  for (const item of essayItems) {
+    const hasAnswer = String(item.studentAnswer || "").trim().length > 0;
+    if (!hasAnswer) {
+      map[String(item.id)] = {
+        score: 0,
+        isCorrect: false,
+        feedback: "لم تتم كتابة إجابة لهذا السؤال."
+      };
+      done++;
+      if (typeof onProgress === "function") onProgress(done, total);
+      continue;
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
+    try {
+      const res = await fetch(ESSAY_AI_WORKER_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: [item] }),
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const list = Array.isArray(data.results) ? data.results : [];
+      for (const r of list) {
+        if (r && r.id !== undefined) {
+          map[String(r.id)] = {
+            score: Number(r.score) || 0,
+            isCorrect: Boolean(r.isCorrect),
+            feedback: String(r.feedback || "")
+          };
+        }
+      }
+    } catch (err) {
+      clearTimeout(timeoutId);
+      const reason = err && err.name === "AbortError" ? "انتهت مهلة الاتصال" : (err?.message || "خطأ اتصال");
+      errors.push(`سؤال ${Number(item.id) + 1}: ${reason}`);
+    } finally {
+      done++;
+      if (typeof onProgress === "function") onProgress(done, total);
+    }
+  }
+
+  return { results: map, error: errors.join(" | ") };
 }
 const ONLINE_TTL_MS = 120 * 1000;
 
@@ -3353,6 +3386,8 @@ let state = {
   essayModelAnswer: "",
   essayMaxScore: 5,
   isGradingEssays: false,
+  essayGradingProgress: { done: 0, total: 0 },
+  essayGradingError: "",
   adminEmailInput: "",
   adminPasswordInput: "",
   adminAuthError: "",
@@ -4203,11 +4238,22 @@ async function finishExam() {
   });
 
   let aiGrades = {};
+  let aiErrorMsg = "";
   if (essayPayload.length > 0) {
     state.isGradingEssays = true;
+    state.essayGradingProgress = { done: 0, total: essayPayload.length };
+    state.essayGradingError = "";
     render();
-    aiGrades = await gradeEssayQuestionsWithAI(essayPayload);
+
+    const aiPack = await gradeEssayQuestionsWithAI(essayPayload, (done, total) => {
+      state.essayGradingProgress = { done, total };
+      if (state.view === "exam") render();
+    });
+
+    aiGrades = aiPack.results || {};
+    aiErrorMsg = aiPack.error || "";
     state.isGradingEssays = false;
+    state.essayGradingError = aiErrorMsg;
   }
 
   const gradingCfg = getExamGradingConfig(subj.id, exam.id, qs.length);
@@ -4256,7 +4302,9 @@ async function finishExam() {
         pendingReview: true,
         earnedScore: 0,
         maxScore,
-        aiFeedback: "تعذر التصحيح التلقائي الآن؛ الإجابة محفوظة للمراجعة.",
+        aiFeedback: aiErrorMsg
+          ? `تعذر التصحيح التلقائي (${aiErrorMsg})؛ الإجابة محفوظة للمراجعة.`
+          : "تعذر التصحيح التلقائي الآن؛ الإجابة محفوظة للمراجعة.",
         modelAnswer: item.modelAnswer || item.note || "",
         note: item.note || ""
       };
@@ -4283,6 +4331,14 @@ async function finishExam() {
     };
   });
 
+  const essayDetails = details.filter(d => d.type === "essay");
+  const essayTotalCount = essayDetails.length;
+  const essayPendingCount = essayDetails.filter(d => d.pendingReview).length;
+  const essayGradedCount = essayTotalCount - essayPendingCount;
+  const essayStatus = essayTotalCount === 0
+    ? "none"
+    : (essayPendingCount === 0 ? "done" : "pending");
+
   const percent = total ? Math.round((score / total) * 100) : 0;
   const record = {
     id: Date.now(),
@@ -4292,6 +4348,11 @@ async function finishExam() {
     score,
     total,
     percent,
+    essayTotalCount,
+    essayGradedCount,
+    essayPendingCount,
+    essayStatus,
+    essayErrorMsg: aiErrorMsg,
     date: new Date().toLocaleString("ar-EG", {
       dateStyle: "medium",
       timeStyle: "short"
@@ -6958,9 +7019,19 @@ function renderExam() {
         ` : ""}
         ${state.currentIndex < qs.length - 1
           ? `<button onclick="nextQuestion()">التالي</button>`
-          : `<button class="btn-success" ${hasUnanswered ? "disabled title=\"أجب عن جميع الأسئلة أولاً\"" : ""} onclick="finishExam()">إنهاء وعرض النتيجة</button>`
+          : `<button class="btn-success" ${hasUnanswered || state.isGradingEssays ? "disabled title=\"أجب عن جميع الأسئلة أولاً\"" : ""} onclick="finishExam()">${state.isGradingEssays ? "جاري تصحيح المقالي..." : "إنهاء وعرض النتيجة"}</button>`
         }
       </div>
+      ${state.isGradingEssays ? `
+        <div class="status-box" style="border-color:var(--primary); margin:12px 0 0;">
+          ⏳ جاري تصحيح الأسئلة المقالية الآن:
+          <strong>${state.essayGradingProgress.done} / ${state.essayGradingProgress.total}</strong>
+          — يرجى الانتظار وعدم إغلاق الصفحة.
+          <div class="progress-track" style="margin-top:8px;">
+            <div class="progress-fill" style="width:${state.essayGradingProgress.total ? Math.round((state.essayGradingProgress.done / state.essayGradingProgress.total) * 100) : 0}%;"></div>
+          </div>
+        </div>
+      ` : ""}
 
     </div>
   `;
@@ -6984,6 +7055,14 @@ function renderResult() {
         <div class="score-big">${res.score} / ${res.total} (${res.percent}%)</div>
         <p style="font-weight:700; margin-bottom:6px; color:var(--text-strong);">النتيجة باسم: ${escapeHTML(res.studentName || getUserName())}</p>
         <p style="color:var(--muted);">${msg}</p>
+        ${res.essayTotalCount > 0 ? `
+          <div class="status-box" style="margin-top:10px; margin-bottom:0; ${res.essayStatus === "done" ? "border-color:#16a34a; color:#166534;" : "border-color:#f59e0b; color:#92400e;"}">
+            ${res.essayStatus === "done"
+              ? `✅ تم الانتهاء من تصحيح كل الأسئلة المقالية (${res.essayGradedCount} / ${res.essayTotalCount}).`
+              : `⏳ لم يكتمل تصحيح المقالي بعد: تم تصحيح ${res.essayGradedCount} من ${res.essayTotalCount} — متبقي ${res.essayPendingCount} قيد المراجعة.`
+            }
+          </div>
+        ` : ""}
         ${res.sentToHonorApproval ? `
           <div class="status-box" style="margin-top:12px; margin-bottom:0;">
             🏅 درجتك مؤهلة للوحة الشرف! تم إرسال اسمك للإدارة للموافقة والإضافة.
@@ -7207,6 +7286,16 @@ function renderResults() {
                 <div style="font-size:12px; color:var(--muted); margin-top:3px;">
                   ${r.studentName ? `الاسم: ${escapeHTML(r.studentName)} • ` : ""}${escapeHTML(r.date)}
                 </div>
+                ${r.essayTotalCount > 0 ? `
+                  <div style="margin-top:5px;">
+                    <span class="badge ${r.essayStatus === "done" ? "badge-live" : "badge-draft"}">
+                      ${r.essayStatus === "done"
+                        ? `المقالي: مكتمل التصحيح ✓ (${r.essayGradedCount}/${r.essayTotalCount})`
+                        : `المقالي: قيد المراجعة (${r.essayGradedCount}/${r.essayTotalCount})`
+                      }
+                    </span>
+                  </div>
+                ` : ""}
               </div>
               <div style="text-align:left;">
                 <strong style="font-size:18px; color:var(--primary);">${r.score}/${r.total}</strong>
