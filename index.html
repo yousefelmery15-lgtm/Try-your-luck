@@ -3593,6 +3593,8 @@ let state = {
   newExamDuration: "0",
   newExamHonorEnabled: true,
   newExamQuestionLimit: "0",
+  newExamTotalScore: "20",
+  newExamObjectiveSharePct: "60",
   examStartedAt: 0,
   examPaused: false,
   examAutoSubmitting: false,
@@ -4938,14 +4940,24 @@ async function createNewExamInSubject() {
     questions: [],
     durationMinutes,
     honorEnabled: !!state.newExamHonorEnabled,
-    questionCapacity: questionLimit || MAX_QUESTIONS_PER_EXAM,
+    questionCapacity: questionLimit || 0,
     questionLimit: questionLimit || 0
   });
+  if (!next.examGradingConfigs || typeof next.examGradingConfigs !== "object") next.examGradingConfigs = {};
+  next.examGradingConfigs[`${subjId}::${examId}`] = {
+    totalScore: Math.max(1, Number(state.newExamTotalScore || 20) || 20),
+    scoringMode: "percentage",
+    objectiveSharePct: Math.max(0, Math.min(100, Number(state.newExamObjectiveSharePct ?? 60) || 0)),
+    autoNormalize: true,
+    questionWeights: {}
+  };
 
   state.newExamSubjectId = subjId;
   state.newExamTitle = "";
   state.newExamDuration = "0";
   state.newExamQuestionLimit = "0";
+  state.newExamTotalScore = "20";
+  state.newExamObjectiveSharePct = "60";
   state.newExamHonorEnabled = true;
   state.manageSubjectFilter = subjId;
   state.slotsExamId = examId;
@@ -5129,13 +5141,14 @@ function placeQuestionWithAuto50Cap(nextCatalog, subjectId, startExamId, questio
       }
     }
 
-    const capacity = Math.max(1, Number(targetExam.questionCapacity || MAX_QUESTIONS_PER_EXAM));
+    const configuredLimit = Math.max(0, Number(targetExam.questionLimit || targetExam.questionCapacity || 0));
     const filledCount = getFilledQuestionsCountInExam(nextCatalog, subjectId, targetExam.id);
-    if (filledCount < capacity) {
+    if (configuredLimit === 0 || filledCount < configuredLimit) {
       const qKey = `${subjectId}::${targetExam.id}`;
       if (!Array.isArray(nextCatalog.customQuestions[qKey])) nextCatalog.customQuestions[qKey] = [];
+      const targetLen = configuredLimit > 0 ? Math.max(configuredLimit, nextCatalog.customQuestions[qKey].length + 1) : (nextCatalog.customQuestions[qKey].length + 1);
       let slotIdx = -1;
-      for (let i = 0; i < capacity; i++) {
+      for (let i = 0; i < targetLen; i++) {
         if (!nextCatalog.customQuestions[qKey][i] || !String(nextCatalog.customQuestions[qKey][i].q || "").trim()) {
           slotIdx = i;
           break;
@@ -5250,7 +5263,7 @@ async function importQuickExamCode() {
   await persistCatalog(next);
   const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
   const extraMsg = createdExams.length
-    ? ` وتم إنشاء أجزاء تلقائية (${createdExams.join(" ، ")}) بحد أقصى 50 سؤال لكل امتحان`
+    ? ` وتم توزيع الأسئلة تلقائيًا على (${createdExams.join(" ، ")}) حسب العدد المحدد في الامتحان`
     : "";
   state.statusMsg = `تم استيراد ${added} سؤال بنجاح (${syncText})${extraMsg}!`;
   render();
@@ -6980,13 +6993,13 @@ function renderManagePage() {
       </div>
 
       <div class="draft-card" style="margin-bottom:20px;">
-        ${renderCollapseHeader(`📝 إضافة امتحان جديد وحذف الامتحانات`, state.collapseAddExam, "collapseAddExam")}
+        ${renderCollapseHeader(`📝 إعداد الامتحان والدرجات الموحد (إضافة • وقت • تكريم • توزيع الدرجات)`, state.collapseAddExam, "collapseAddExam")}
         ${!state.collapseAddExam ? `
           <div style="margin-top:12px;">
             <div class="form-grid">
               <div class="field">
                 <label>المادة</label>
-                <select id="newExamSubjectSelect" style="width:100%;" onchange="state.newExamSubjectId = this.value; state.manageSubjectFilter = this.value; render();">
+                <select id="newExamSubjectSelect" style="width:100%;" onchange="state.newExamSubjectId = this.value; state.manageSubjectFilter = this.value; const s = getSubjectById(this.value, true, true); state.slotsExamId = s && s.exams[0] ? s.exams[0].id : ''; render();">
                   ${subjects.map(s => `<option value="${escapeHTML(s.id)}" ${state.newExamSubjectId === s.id ? "selected" : ""}>${escapeHTML(s.emoji)} ${escapeHTML(s.title)}</option>`).join("")}
                 </select>
               </div>
@@ -6995,19 +7008,47 @@ function renderManagePage() {
                 <input id="newExamTitleInput" type="text" placeholder="مثال: امتحان شامل 1" value="${escapeHTML(state.newExamTitle)}" oninput="state.newExamTitle = this.value;">
               </div>
               <div class="field">
-                <label>مدة الامتحان (بالدقائق — 0 بدون وقت)</label>
-                <input type="number" min="0" value="${escapeHTML(state.newExamDuration)}" oninput="state.newExamDuration = this.value;">
-              </div>
-              <div class="field">
-                <label>حد الأسئلة (0 = الكل)</label>
+                <label>عدد الأسئلة المحدد (0 = مفتوح / الكل)</label>
                 <input type="number" min="0" value="${escapeHTML(state.newExamQuestionLimit)}" oninput="state.newExamQuestionLimit = this.value;">
               </div>
+              <div class="field">
+                <label>النظام الزمني</label>
+                <select style="width:100%;" onchange="state.newExamDuration = this.value === 'timed' ? (Number(state.newExamDuration) > 0 ? state.newExamDuration : '30') : '0'; render();">
+                  <option value="untimed" ${Number(state.newExamDuration || 0) <= 0 ? "selected" : ""}>بدون وقت</option>
+                  <option value="timed" ${Number(state.newExamDuration || 0) > 0 ? "selected" : ""}>بوقت محدد</option>
+                </select>
+              </div>
+              ${Number(state.newExamDuration || 0) > 0 ? `
+                <div class="field">
+                  <label>مدة الامتحان (بالدقائق)</label>
+                  <input type="number" min="1" value="${escapeHTML(state.newExamDuration)}" oninput="state.newExamDuration = this.value;">
+                </div>
+              ` : ""}
+              <div class="field">
+                <label>الدرجة الكلية للامتحان الجديد</label>
+                <input id="newExamTotalScoreInput" type="number" min="1" step="0.5" value="${escapeHTML(state.newExamTotalScore || "20")}" oninput="state.newExamTotalScore = this.value;">
+              </div>
+              <div class="field">
+                <label>توزيع الدرجات (موضوعي %)</label>
+                <input id="newExamObjPctInput" type="number" min="0" max="100" value="${escapeHTML(state.newExamObjectiveSharePct || "60")}" oninput="state.newExamObjectiveSharePct = this.value;">
+              </div>
             </div>
-            <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:10px; cursor:pointer;">
+
+            <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:12px; cursor:pointer;">
               <input type="checkbox" ${state.newExamHonorEnabled ? "checked" : ""} onchange="state.newExamHonorEnabled = this.checked;">
-              إرسال الدرجات المتميزة تلقائيًا لطلبات لوحة الشرف
+              إدخال الامتحان في قائمة التكريم (إرسال الدرجات المتميزة للموافقة)
             </label>
-            <button type="button" class="btn-success" style="width:auto; padding:9px 18px;" onclick="createNewExamInSubject()">إضافة الامتحان</button>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+              <button type="button" class="btn-success" style="width:auto; padding:9px 18px;" onclick="createNewExamInSubject()">إضافة الامتحان وتطبيق الإعدادات</button>
+              ${filterSubj && filterSubj.exams.length ? `
+                <select style="width:auto;" onchange="state.slotsExamId = this.value; render();">
+                  ${filterSubj.exams.map(ex => `<option value="${escapeHTML(ex.id)}" ${activeExam && activeExam.id === ex.id ? "selected" : ""}>تعديل إعدادات: ${escapeHTML(ex.title)}</option>`).join("")}
+                </select>
+              ` : ""}
+            </div>
+
+            ${filterSubj && activeExam ? renderExamGradingPanel(filterSubj, activeExam) : ""}
 
             ${filterSubj && filterSubj.exams.length ? `
               <div style="margin-top:16px;">
@@ -7017,6 +7058,8 @@ function renderManagePage() {
                     <div>
                       <strong>${escapeHTML(ex.title)}</strong>
                       <span class="badge" style="margin-right:6px;">${ex.questions.filter(q => !q.__isEmptySlot).length} سؤال</span>
+                      <span class="badge" style="margin-right:6px;">${Number(ex.durationMinutes || 0) > 0 ? `${ex.durationMinutes} د` : "بدون وقت"}</span>
+                      <span class="badge" style="margin-right:6px;">${ex.honorEnabled === false ? "بدون تكريم" : "تكريم"}</span>
                     </div>
                     <button type="button" class="btn-danger-outline" style="width:auto; padding:6px 12px; font-size:12px;" onclick="deleteExamFromSubject('${escapeHTML(filterSubj.id)}','${escapeHTML(ex.id)}','${escapeHTML(ex.title)}')">حذف الامتحان</button>
                   </div>
@@ -7026,8 +7069,6 @@ function renderManagePage() {
           </div>
         ` : ""}
       </div>
-
-      ${filterSubj && activeExam ? renderExamGradingPanel(filterSubj, activeExam) : ""}
 
       <div class="draft-card" style="margin-bottom:20px;">
         ${renderCollapseHeader(`✏️ تعديل بيانات مادة`, state.collapseEditSubj, "collapseEditSubj")}
@@ -7186,7 +7227,7 @@ function renderImportPage() {
   return `
     <div class="panel">
       <div class="panel-header">
-        <h2>📄 إضافة أسئلة (تقسيم تلقائي كل 50 سؤال)</h2>
+        <h2>📄 إضافة أسئلة (تعبئة تلقائية مفتوحة حسب عدد الامتحان)</h2>
         <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع للرئيسية</button>
       </div>
 
