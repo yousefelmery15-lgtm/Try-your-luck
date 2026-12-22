@@ -802,6 +802,7 @@ body.dark .btn-danger-outline:hover:not(:disabled) {
 }
 
 .panel {
+  scroll-margin-top: 90px;
   background: var(--surface);
   border-radius: 18px;
   padding: 22px;
@@ -3947,68 +3948,6 @@ async function saveExamGradingConfig(subjectId, examId, patch) {
   render();
 }
 
-function renderExamGradingPanel(filterSubj, activeExam) {
-  if (!filterSubj || !activeExam) return "";
-  const filledQs = activeExam.questions.filter(q => !q.__isEmptySlot);
-  const cfg = getExamGradingConfig(filterSubj.id, activeExam.id, filledQs.length);
-  const calc = computeExamQuestionWeights(filledQs, cfg);
-  const key = `${filterSubj.id}::${activeExam.id}`;
-
-  return `
-    <div class="grading-box" style="margin-top:16px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
-        <div>
-          <h4 style="color:var(--heading); margin:0;">🎯 إعداد الدرجة الكلية وتوزيع الموضوعي والمقالي</h4>
-          <div style="font-size:12px; color:var(--muted);">الامتحان المحدد: ${escapeHTML(activeExam.title)} (${filledQs.length} سؤال)</div>
-        </div>
-        <span class="badge">${calc.diff === 0 ? "متطابق مع الدرجة الكلية ✓" : `الفارق: ${calc.diff}`}</span>
-      </div>
-
-      <div class="form-grid">
-        <div class="field">
-          <label>الدرجة الكلية للامتحان</label>
-          <input id="gradingTotalScore_${escapeHTML(key)}" type="number" min="0" step="0.5" value="${cfg.totalScore}">
-        </div>
-        <div class="field">
-          <label>مواءمة الكسور العشرية تلقائيًا</label>
-          <select id="gradingAutoNorm_${escapeHTML(key)}" style="width:100%;">
-            <option value="true" ${cfg.autoNormalize ? "selected" : ""}>نعم (مطابقة دقيقة للدرجة الكلية)</option>
-            <option value="false" ${!cfg.autoNormalize ? "selected" : ""}>لا</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="mode-pills">
-        <button type="button" class="mode-pill ${cfg.scoringMode === "auto_by_type" ? "active" : ""}" onclick="saveExamGradingConfig('${escapeHTML(filterSubj.id)}','${escapeHTML(activeExam.id)}',{scoringMode:'auto_by_type'})">تلقائي حسب النوع</button>
-        <button type="button" class="mode-pill ${cfg.scoringMode === "percentage" ? "active" : ""}" onclick="saveExamGradingConfig('${escapeHTML(filterSubj.id)}','${escapeHTML(activeExam.id)}',{scoringMode:'percentage'})">توزيع بالنسبة المئوية (%)</button>
-        <button type="button" class="mode-pill ${cfg.scoringMode === "manual_per_question" ? "active" : ""}" onclick="saveExamGradingConfig('${escapeHTML(filterSubj.id)}','${escapeHTML(activeExam.id)}',{scoringMode:'manual_per_question'})">يدوي لكل سؤال</button>
-      </div>
-
-      ${cfg.scoringMode === "percentage" ? `
-        <div class="field">
-          <label>نسبة الموضوعي: <strong>${cfg.objectiveSharePct}%</strong> — نسبة المقالي: <strong>${100 - cfg.objectiveSharePct}%</strong></label>
-          <input id="gradingObjPct_${escapeHTML(key)}" type="range" min="0" max="100" value="${cfg.objectiveSharePct}" style="width:100%;">
-        </div>
-      ` : ""}
-
-      <div class="grading-stats-grid">
-        <div class="grading-stat-card"><div class="k">الموضوعي (${calc.objCount})</div><div class="v">${calc.objPool}</div></div>
-        <div class="grading-stat-card"><div class="k">المقالي (${calc.essayCount})</div><div class="v">${calc.essayPool}</div></div>
-        <div class="grading-stat-card"><div class="k">المجموع الفعلي</div><div class="v">${calc.actualSum}</div></div>
-      </div>
-
-      <div style="margin-top:12px;">
-        <button type="button" class="btn-success" style="width:auto; padding:8px 16px;" onclick="(function(){
-          const t = Number(document.getElementById('gradingTotalScore_${escapeHTML(key)}')?.value) || 0;
-          const an = document.getElementById('gradingAutoNorm_${escapeHTML(key)}')?.value === 'true';
-          const pctEl = document.getElementById('gradingObjPct_${escapeHTML(key)}');
-          const pct = pctEl ? Number(pctEl.value) : ${cfg.objectiveSharePct};
-          saveExamGradingConfig('${escapeHTML(filterSubj.id)}','${escapeHTML(activeExam.id)}',{ totalScore: Math.max(0, t), autoNormalize: an, objectiveSharePct: Math.max(0, Math.min(100, pct)) });
-        })()">حفظ إعدادات الدرجات</button>
-      </div>
-    </div>
-  `;
-}
 
 function initDefaultView() {
   applyTheme();
@@ -4355,7 +4294,7 @@ function goToQuestion(idx) {
   if (idx >= 0 && idx < state.sessionQuestions.length) {
     state.currentIndex = idx;
     saveActiveExamDraft();
-    render();
+    render({ preserveScroll: true });
   }
 }
 
@@ -4448,15 +4387,14 @@ function selectAnswer(qIndex, optIndex) {
     }
     return;
   }
-  render();
-  requestAnimationFrame(() => window.scrollTo({ top: prevScrollY, behavior: "auto" }));
+  render({ preserveScroll: true });
 }
 
 function nextQuestion() {
   if (state.currentIndex < state.sessionQuestions.length - 1) {
     state.currentIndex++;
     saveActiveExamDraft();
-    render();
+    render({ preserveScroll: true });
   }
 }
 
@@ -4464,7 +4402,7 @@ function prevQuestion() {
   if (state.currentIndex > 0) {
     state.currentIndex--;
     saveActiveExamDraft();
-    render();
+    render({ preserveScroll: true });
   }
 }
 
@@ -5876,7 +5814,7 @@ async function addManualQuestionFromForm() {
 function toggleCollapseSection(sectionKey) {
   if (!sectionKey || !(sectionKey in state)) return;
   state[sectionKey] = !state[sectionKey];
-  render();
+  render({ preserveScroll: true });
 }
 
 function renderCollapseHeader(titleHtml, isCollapsed, sectionKey) {
@@ -7006,7 +6944,6 @@ function renderManagePage() {
                     </div>
                   `;
                 }).join("")}
-                ${activeExam ? renderExamGradingPanel(filterSubj, activeExam) : ""}
               </div>
             ` : ""}
           </div>
@@ -7418,7 +7355,9 @@ function renderImportPage() {
   `;
 }
 
-function render() {
+function render(opts = {}) {
+  const preserveScroll = !!(opts && opts.preserveScroll);
+  const prevScrollY = preserveScroll ? window.scrollY : 0;
   const headerActions = document.getElementById("headerActions");
   const homeBtn = document.getElementById("homeBtn");
   const adminBadge = document.getElementById("adminBadge");
@@ -7472,6 +7411,10 @@ function render() {
   }
 
   updateFloatingBotUI();
+
+  if (preserveScroll) {
+    requestAnimationFrame(() => window.scrollTo({ top: prevScrollY, behavior: "auto" }));
+  }
 }
 
 Object.assign(window, {
