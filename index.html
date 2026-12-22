@@ -802,7 +802,6 @@ body.dark .btn-danger-outline:hover:not(:disabled) {
 }
 
 .panel {
-  scroll-margin-top: 90px;
   background: var(--surface);
   border-radius: 18px;
   padding: 22px;
@@ -3948,6 +3947,9 @@ async function saveExamGradingConfig(subjectId, examId, patch) {
   render();
 }
 
+function renderExamGradingPanel(filterSubj, activeExam) {
+  return "";
+}
 
 function initDefaultView() {
   applyTheme();
@@ -4294,7 +4296,7 @@ function goToQuestion(idx) {
   if (idx >= 0 && idx < state.sessionQuestions.length) {
     state.currentIndex = idx;
     saveActiveExamDraft();
-    render({ preserveScroll: true });
+    render();
   }
 }
 
@@ -4387,14 +4389,15 @@ function selectAnswer(qIndex, optIndex) {
     }
     return;
   }
-  render({ preserveScroll: true });
+  render();
+  requestAnimationFrame(() => window.scrollTo({ top: prevScrollY, behavior: "auto" }));
 }
 
 function nextQuestion() {
   if (state.currentIndex < state.sessionQuestions.length - 1) {
     state.currentIndex++;
     saveActiveExamDraft();
-    render({ preserveScroll: true });
+    render();
   }
 }
 
@@ -4402,7 +4405,7 @@ function prevQuestion() {
   if (state.currentIndex > 0) {
     state.currentIndex--;
     saveActiveExamDraft();
-    render({ preserveScroll: true });
+    render();
   }
 }
 
@@ -5814,7 +5817,7 @@ async function addManualQuestionFromForm() {
 function toggleCollapseSection(sectionKey) {
   if (!sectionKey || !(sectionKey in state)) return;
   state[sectionKey] = !state[sectionKey];
-  render({ preserveScroll: true });
+  render();
 }
 
 function renderCollapseHeader(titleHtml, isCollapsed, sectionKey) {
@@ -6944,6 +6947,7 @@ function renderManagePage() {
                     </div>
                   `;
                 }).join("")}
+                ${activeExam ? renderExamGradingPanel(filterSubj, activeExam) : ""}
               </div>
             ` : ""}
           </div>
@@ -7355,9 +7359,7 @@ function renderImportPage() {
   `;
 }
 
-function render(opts = {}) {
-  const preserveScroll = !!(opts && opts.preserveScroll);
-  const prevScrollY = preserveScroll ? window.scrollY : 0;
+function render() {
   const headerActions = document.getElementById("headerActions");
   const homeBtn = document.getElementById("homeBtn");
   const adminBadge = document.getElementById("adminBadge");
@@ -7411,10 +7413,6 @@ function render(opts = {}) {
   }
 
   updateFloatingBotUI();
-
-  if (preserveScroll) {
-    requestAnimationFrame(() => window.scrollTo({ top: prevScrollY, behavior: "auto" }));
-  }
 }
 
 Object.assign(window, {
