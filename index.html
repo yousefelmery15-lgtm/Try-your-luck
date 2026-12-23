@@ -2408,47 +2408,98 @@ function getSubjectOverviewText(queryText = "") {
   ].filter(Boolean).join("\n");
 }
 
+function findDuplicateOrConflictingQuestions() {
+  const subjects = getSubjectsData(false, false);
+  const seen = new Map();
+  const conflicts = [];
+
+  subjects.forEach(subj => {
+    subj.exams.forEach(ex => {
+      ex.questions.forEach((qObj) => {
+        if (!qObj || !qObj.q) return;
+        const normQ = normalizeName(qObj.q);
+        const rawAns = qObj.type === "essay"
+          ? (qObj.modelAnswer || qObj.note || "")
+          : ((qObj.options || [])[qObj.answer] || "");
+        const correctOpt = normalizeName(rawAns);
+
+        if (!seen.has(normQ)) {
+          seen.set(normQ, { subj: subj.title, exam: ex.title, q: qObj.q, correctOpt, rawAns });
+        } else {
+          const prev = seen.get(normQ);
+          if (prev.correctOpt !== correctOpt) {
+            conflicts.push({
+              q: qObj.q,
+              first: `${prev.subj} — ${prev.exam} (الإجابة: ${prev.rawAns})`,
+              second: `${subj.title} — ${ex.title} (الإجابة: ${rawAns})`
+            });
+          }
+        }
+      });
+    });
+  });
+  return conflicts;
+}
+
 function buildAssistantReply(promptRaw) {
   const raw = String(promptRaw || "").trim();
   const norm = normalizeName(raw);
   const subjects = getSubjectsData(false, false);
-  const totalQuestions = getAllQuestionsCount(subjects);
-  const totalExams = getAllExamsCount(subjects);
-  const activeHonor = getActiveApprovedHonorList(honorRollState.approved);
 
   if (!norm) {
-    return "اكتب سؤالك أو اختر أحد الأزرار السريعة (خطة مراجعة سريعة، نصيحة لأخطائي، نبذة عن مادة).";
+    return "اكتب سؤالك أو ابحث عن أي جزء من المنهج، أو اطلب مني (فحص الأسئلة المكررة / خطة مراجعة / نصيحة لأخطائي).";
   }
-  if (norm.includes("خطة") || norm.includes("مراجعه") || norm.includes("جدول")) {
-    return getRecommendedPlanText();
+
+  // 1. فحص الأسئلة المتعارضة والمكررة
+  if (norm.includes("مكرر") || norm.includes("متعارض") || norm.includes("غلط") || norm.includes("فحص") || norm.includes("تعارض")) {
+    const conflicts = findDuplicateOrConflictingQuestions();
+    if (!conflicts.length) {
+      return "✅ راجعت كل الأسئلة على المنصة: لم أجد أي أسئلة متكررة بإجابات متعارضة حتى الآن!";
+    }
+    return [
+      `⚠️ تنبيه: وجدت (${conflicts.length}) سؤال مكرر بإجابات مختلفة على المنصة:`,
+      ...conflicts.slice(0, 5).map((c, i) => `${i + 1}. «${c.q.slice(0, 70)}...»\n   - ${c.first}\n   - ${c.second}`)
+    ].join("\n\n");
   }
-  if (norm.includes("اخطائي") || norm.includes("خطا") || norm.includes("غلط") || norm.includes("نصيحه")) {
-    return getMistakesAdviceText();
-  }
-  if (norm.includes("نبذه") || norm.includes("ماده") || norm.includes("عن ")) {
-    const cleaned = norm
-      .replace(/نبذه\s*عن/g, "")
-      .replace(/ماده/g, "")
-      .replace(/شرح/g, "")
-      .trim();
-    return getSubjectOverviewText(cleaned);
-  }
+
+  if (norm.includes("خطة") || norm.includes("جدول")) return getRecommendedPlanText();
+  if (norm.includes("اخطائي") || norm.includes("نصيحه")) return getMistakesAdviceText();
+
   const matchedSubj = subjects.find(s => norm.includes(normalizeName(s.title)));
-  if (matchedSubj) {
+  if (matchedSubj && (norm.includes("نبذه") || norm.includes("ماده") || norm.length <= normalizeName(matchedSubj.title).length + 5)) {
     return getSubjectOverviewText(matchedSubj.title);
   }
-  if (norm.includes("شرف") || norm.includes("متفوق")) {
-    return `🏅 يوجد حاليًا (${activeHonor.length}) اسمًا معتمدًا في القائمة الشرفية، وتُرسل الدرجات المتميزة للإدارة للموافقة وتحديد مدة العرض.`;
+
+  // 2. البحث الذكي داخل محتوى وأسئلة المنصة بالكامل
+  const words = norm.split(" ").filter(w => w.length >= 3);
+  const hits = [];
+  subjects.forEach(subj => {
+    subj.exams.forEach(ex => {
+      ex.questions.forEach(qObj => {
+        const hay = normalizeName(`${qObj.q} ${(qObj.options || []).join(" ")} ${qObj.note || ""} ${qObj.modelAnswer || ""}`);
+        let score = 0;
+        words.forEach(w => { if (hay.includes(w)) score++; });
+        if (score > 0 && (hay.includes(norm) || score >= Math.min(2, words.length))) {
+          hits.push({ score, subj: subj.title, exam: ex.title, qObj });
+        }
+      });
+    });
+  });
+
+  if (hits.length > 0) {
+    hits.sort((a, b) => b.score - a.score);
+    return [
+      `🔎 لقيت لك (${hits.length}) نتيجة مطابقة داخل محتوى المنصة، أقربها:`,
+      ...hits.slice(0, 3).map((h, i) => {
+        const ans = h.qObj.type === "essay"
+          ? (h.qObj.modelAnswer || h.qObj.note || "")
+          : ((h.qObj.options || [])[h.qObj.answer] || "");
+        return `${i + 1}. [${h.subj} - ${h.exam}]\nس: ${h.qObj.q}\n✅ الإجابة: ${ans}${h.qObj.note ? `\n💡 شرح: ${h.qObj.note}` : ""}`;
+      })
+    ].join("\n\n");
   }
-  if (norm.includes("كم سؤال") || norm.includes("عدد الاسئله") || norm.includes("المواد")) {
-    return `📊 يوجد على المنصة (${subjects.length}) مواد و (${totalExams}) امتحانًا بإجمالي (${totalQuestions}) سؤالًا تدريبيًا.`;
-  }
-  return [
-    "🤖 يمكنني مساعدتك في:",
-    "• «خطة مراجعة سريعة» لتقسيم وقت مذاكرتك.",
-    "• «نصيحة لأخطائي» لتحليل أخطائك السابقة وتحديد أولوية المراجعة.",
-    "• «نبذة عن [اسم المادة]» لمعرفة تفاصيل أي مادة وامتحاناتها وأسئلتها."
-  ].join("\n");
+
+  return "🤖 لم أجد مطابقة مباشرة في الأسئلة الحالية. جرّب البحث بكلمة أدق من السؤال، أو اكتب: «فحص الأسئلة المكررة»، «خطة مراجعة سريعة»، أو «نصيحة لأخطائي».";
 }
 
 function appendAssistantMessage(role, text) {
@@ -2473,6 +2524,9 @@ function triggerAssistantQuickPrompt(kind) {
   } else if (kind === "subject") {
     appendAssistantMessage("user", "نبذة عن مادة");
     appendAssistantMessage("assistant", getSubjectOverviewText(""));
+  } else if (kind === "audit") {
+    appendAssistantMessage("user", "فحص التعارضات");
+    appendAssistantMessage("assistant", buildAssistantReply("فحص الأسئلة المكررة"));
   }
   updateFloatingBotUI();
 }
@@ -2562,6 +2616,7 @@ function updateFloatingBotUI() {
       <button type="button" class="assistant-chip-btn" onclick="triggerAssistantQuickPrompt('plan')">خطة مراجعة سريعة</button>
       <button type="button" class="assistant-chip-btn" onclick="triggerAssistantQuickPrompt('mistakes')">نصيحة لأخطائي</button>
       <button type="button" class="assistant-chip-btn" onclick="triggerAssistantQuickPrompt('subject')">نبذة عن مادة</button>
+      <button type="button" class="assistant-chip-btn" onclick="triggerAssistantQuickPrompt('audit')">فحص التعارضات</button>
     </div>
 
     <div class="assistant-messages" id="assistantMessagesList">
@@ -3620,6 +3675,8 @@ let state = {
   collapseBackup: true,
   importTargetSubject: "",
   importTargetExam: "",
+  importTab: "json",
+  showImportExamPreview: false,
   importType: "mcq",
   quickCodeText: "",
   extractedText: "",
@@ -5050,6 +5107,104 @@ function getFilledQuestionsCountInExam(nextCatalog, subjectId, examId) {
   return count;
 }
 
+
+function getExamConfiguredLimit(exam) {
+  if (!exam) return 0;
+  return Math.max(0, Number(exam.questionLimit || exam.questionCapacity || 0) || 0);
+}
+
+function formatExamOptionLabel(exam, filledCount = null) {
+  const count = filledCount !== null
+    ? filledCount
+    : (Array.isArray(exam?.questions)
+        ? exam.questions.filter(q => !(q && q.__isEmptySlot) && String(q?.q || "").trim()).length
+        : 0);
+  const limit = getExamConfiguredLimit(exam);
+  if (limit > 0) {
+    return `${exam.title} (${count}/${limit} سؤال)`;
+  }
+  return `${exam.title} (${count} سؤال)`;
+}
+
+function getExamBaseTitleAndStartPart(title) {
+  const raw = String(title || "").trim();
+  const match = raw.match(/^(.*?)\s+(\d+)$/);
+  if (match) {
+    return { baseTitle: match[1].trim(), startPart: Math.max(1, Number(match[2]) || 1) };
+  }
+  return { baseTitle: raw, startPart: 1 };
+}
+
+function placeQuestionWithConfiguredOverflow(nextCatalog, subjectId, startExamId, questionObj, createdExamsTracker) {
+  if (!nextCatalog.customQuestions) nextCatalog.customQuestions = {};
+  if (!nextCatalog.extraExams || typeof nextCatalog.extraExams !== "object") nextCatalog.extraExams = {};
+  if (!Array.isArray(nextCatalog.extraExams[subjectId])) nextCatalog.extraExams[subjectId] = [];
+
+  const allExams = getExamsForSubjectFromCatalog(nextCatalog, subjectId);
+  const initialExam = allExams.find(e => e.id === startExamId) || allExams[0];
+  if (!initialExam) return null;
+
+  const { baseTitle, startPart } = getExamBaseTitleAndStartPart(initialExam.title);
+  const configuredLimit = getExamConfiguredLimit(initialExam);
+  let partNum = startPart;
+  let guard = 0;
+
+  while (guard < 200) {
+    guard++;
+    const targetTitle = guard === 1 ? initialExam.title : `${baseTitle} ${partNum}`;
+    const currentExams = getExamsForSubjectFromCatalog(nextCatalog, subjectId);
+    let targetExam = guard === 1
+      ? initialExam
+      : currentExams.find(e => String(e.title || "").trim().toLowerCase() === targetTitle.toLowerCase());
+
+    if (!targetExam) {
+      const newExamId = `exam_${Date.now()}_${partNum}_${Math.random().toString(36).slice(2, 6)}`;
+      targetExam = {
+        id: newExamId,
+        title: targetTitle,
+        questions: [],
+        durationMinutes: Number(initialExam.durationMinutes || 0),
+        honorEnabled: initialExam.honorEnabled !== false,
+        questionCapacity: configuredLimit || Number(initialExam.questionCapacity || 0),
+        questionLimit: configuredLimit || Number(initialExam.questionLimit || 0)
+      };
+      nextCatalog.extraExams[subjectId].push(targetExam);
+      if (createdExamsTracker && !createdExamsTracker.includes(targetTitle)) {
+        createdExamsTracker.push(targetTitle);
+      }
+    }
+
+    const examLimit = getExamConfiguredLimit(targetExam);
+    const qKey = `${subjectId}::${targetExam.id}`;
+    if (!Array.isArray(nextCatalog.customQuestions[qKey])) nextCatalog.customQuestions[qKey] = [];
+    const filledCount = getFilledQuestionsCountInExam(nextCatalog, subjectId, targetExam.id);
+
+    if (examLimit === 0 || filledCount < examLimit) {
+      let slotIdx = -1;
+      for (let i = 0; i < nextCatalog.customQuestions[qKey].length; i++) {
+        const slotItem = nextCatalog.customQuestions[qKey][i];
+        if (!slotItem || !String(slotItem.q || "").trim()) {
+          slotIdx = i;
+          break;
+        }
+      }
+      if (slotIdx === -1) {
+        slotIdx = nextCatalog.customQuestions[qKey].length;
+      }
+      nextCatalog.customQuestions[qKey][slotIdx] = questionObj;
+      return {
+        examId: targetExam.id,
+        examTitle: targetExam.title,
+        slotNum: slotIdx + 1
+      };
+    }
+
+    partNum++;
+  }
+
+  return null;
+}
+
 function placeQuestionWithAuto50Cap(nextCatalog, subjectId, startExamId, questionObj, createdExamsTracker) {
   if (!nextCatalog.customQuestions) nextCatalog.customQuestions = {};
   if (!nextCatalog.extraExams || typeof nextCatalog.extraExams !== "object") nextCatalog.extraExams = {};
@@ -5171,7 +5326,7 @@ async function importQuickExamCode() {
     const ans = Number(item.answer);
     const safeAns = !Number.isNaN(ans) && ans >= 0 && ans < opts.length ? ans : 0;
 
-    placeQuestionWithAuto50Cap(
+    placeQuestionWithConfiguredOverflow(
       next,
       subj.id,
       examId,
@@ -5207,7 +5362,7 @@ async function importQuickExamCode() {
   await persistCatalog(next);
   const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
   const extraMsg = createdExams.length
-    ? ` وتم توزيع الأسئلة تلقائيًا على (${createdExams.join(" ، ")}) حسب العدد المحدد في الامتحان`
+    ? ` ووتم ترحيل الأسئلة الزائدة تلقائيًا إلى (${createdExams.join(" ، ")}) حسب العدد المحدد في الامتحان`
     : "";
   state.statusMsg = `تم استيراد ${added} سؤال بنجاح (${syncText})${extraMsg}!`;
   render();
@@ -5688,7 +5843,7 @@ async function saveAllDraftsToSubject() {
     const cleanOpts = draft.options.map(o => o.trim()).filter(Boolean);
     if (cleanOpts.length < 2) continue;
     const safeAns = Number(draft.answer) < cleanOpts.length ? Number(draft.answer) : 0;
-    placeQuestionWithAuto50Cap(
+    placeQuestionWithConfiguredOverflow(
       next,
       subj.id,
       examId,
@@ -5709,7 +5864,7 @@ async function saveAllDraftsToSubject() {
   state.selectedDraftIndices = [];
   const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
   const extraMsg = createdExams.length
-    ? ` وتم إنشاء أجزاء تلقائية (${createdExams.join(" ، ")}) بحد أقصى 50 سؤال لكل امتحان`
+    ? ` وتم إنشاء وترقيم الامتحانات التالية تلقائيًا للفائض: (${createdExams.join(" ، ")})`
     : "";
   state.statusMsg = `تم توزيع ${savedCount} سؤال وحفظهم (${syncText})${extraMsg}.`;
   render();
@@ -6937,7 +7092,7 @@ function renderManagePage() {
                     <div class="slot-row">
                       <div>
                         <strong>${escapeHTML(ex.title)}</strong>
-                        <span class="badge" style="margin-right:6px;">${filledCount} سؤال</span>
+                        <span class="badge" style="margin-right:6px;">(${filledCount}${getExamConfiguredLimit(ex) > 0 ? `/${getExamConfiguredLimit(ex)}` : ""} سؤال)</span>
                         ${ex.durationMinutes ? `<span class="badge" style="margin-right:4px;">⏱ ${ex.durationMinutes} د</span>` : ""}
                       </div>
                       <div style="display:flex; gap:6px;">
@@ -7219,142 +7374,188 @@ function renderImportPage() {
     state.importTargetSubject = targetSubj.id;
     state.importTargetExam = selectedExamId;
   }
+  const activeExamObj = exams.find(e => e.id === selectedExamId) || null;
+  const activeExamQuestions = activeExamObj
+    ? activeExamObj.questions.filter(q => !(q && q.__isEmptySlot) && String(q?.q || "").trim())
+    : [];
+  const activeTab = state.importTab || "json";
 
   return `
     <div class="panel">
       <div class="panel-header">
-        <h2>📄 إضافة أسئلة جديدة</h2>
+        <div>
+          <h2>📄 مركز إضافة الأسئلة والامتحانات</h2>
+          <p style="font-size:12.5px; color:var(--muted); margin-top:3px;">اختر المادة والامتحان، وسيتم تحميل الأسئلة الموجودة فيه تلقائياً</p>
+        </div>
         <button class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="showHome()">رجوع للرئيسية</button>
       </div>
 
       ${state.statusMsg ? `<div class="status-box">${escapeHTML(state.statusMsg)}</div>` : ""}
 
-      <div class="form-grid">
-        <div class="field">
-          <label>المادة المستهدفة</label>
-          <select id="importTargetSubjectSelect" style="width:100%;" onchange="state.importTargetSubject = this.value; const s = getSubjectById(this.value, true, true); state.importTargetExam = s && s.exams[0] ? s.exams[0].id : ''; render();">
-            ${subjects.map(s => `<option value="${escapeHTML(s.id)}" ${targetSubj && s.id === targetSubj.id ? "selected" : ""}>${escapeHTML(s.emoji)} ${escapeHTML(s.title)}</option>`).join("")}
-          </select>
-        </div>
-        <div class="field">
-          <label>الامتحان المستهدف</label>
-          <select id="importTargetExamSelect" style="width:100%;" onchange="state.importTargetExam = this.value;">
-            ${exams.length === 0
-              ? `<option value="">لا توجد امتحانات — أضف امتحانًا من الإدارة أولاً</option>`
-              : exams.map(ex => `<option value="${escapeHTML(ex.id)}" ${ex.id === selectedExamId ? "selected" : ""}>${escapeHTML(ex.title)}</option>`).join("")
-            }
-          </select>
-        </div>
-      </div>
-
-      <!-- إضافة سؤال يدوي -->
-      <div class="draft-card">
-        <h3 style="color:var(--sub-heading); margin-bottom:10px;">✍️ إضافة سؤال يدوي</h3>
-        <div class="form-grid">
-          <div class="field">
-            <label>نوع السؤال</label>
-            <select id="manualImportTypeSelect" style="width:100%;" onchange="changeManualImportType(this.value)">
-              <option value="mcq" ${state.importType === "mcq" ? "selected" : ""}>اختيار من متعدد</option>
-              <option value="tf" ${state.importType === "tf" ? "selected" : ""}>صح أو خطأ</option>
-              <option value="essay" ${state.importType === "essay" ? "selected" : ""}>مقالي (تصحيح ذكاء اصطناعي)</option>
+      <!-- اختيار المادة والامتحان واستجابة فورية -->
+      <div class="draft-card" style="background:var(--primary-soft); border-color:#93c5fd;">
+        <div class="form-grid" style="margin-bottom:10px;">
+          <div class="field" style="margin-bottom:0;">
+            <label>1️⃣ اختر المادة المستهدفة</label>
+            <select id="importTargetSubjectSelect" style="width:100%;" onchange="state.importTargetSubject = this.value; const s = getSubjectById(this.value, true, true); state.importTargetExam = s && s.exams[0] ? s.exams[0].id : ''; render();">
+              ${subjects.map(s => `<option value="${escapeHTML(s.id)}" ${targetSubj && s.id === targetSubj.id ? "selected" : ""}>${escapeHTML(s.emoji)} ${escapeHTML(s.title)} (${s.exams.length} امتحان)</option>`).join("")}
             </select>
           </div>
+          <div class="field" style="margin-bottom:0;">
+            <label>2️⃣ اختر الامتحان داخل المادة</label>
+            <select id="importTargetExamSelect" style="width:100%;" onchange="state.importTargetExam = this.value; render();">
+              ${exams.length === 0
+                ? `<option value="">لا توجد امتحانات — أضف امتحاناً من لوحة الإدارة أولاً</option>`
+                : exams.map(ex => {
+                    const filledCount = Array.isArray(ex.questions)
+                      ? ex.questions.filter(q => !(q && q.__isEmptySlot) && String(q?.q || "").trim()).length
+                      : 0;
+                    return `<option value="${escapeHTML(ex.id)}" ${ex.id === selectedExamId ? "selected" : ""}>${escapeHTML(formatExamOptionLabel(ex, filledCount))}</option>`;
+                  }).join("")
+              }
+            </select>
+          </div>
+        </div>
+        ${activeExamObj ? `
+          <div style="font-size:12.5px; color:var(--primary-text); font-weight:700; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <span>✅ الامتحان النشط: «${escapeHTML(activeExamObj.title)}» — يحتوي حالياً على (${activeExamQuestions.length}) سؤال</span>
+            <button type="button" class="btn-secondary" style="width:auto; padding:4px 10px; font-size:12px;" onclick="state.showImportExamPreview = !state.showImportExamPreview; render();">
+              ${state.showImportExamPreview ? "إخفاء الأسئلة الحالية" : "عرض الأسئلة الحالية"}
+            </button>
+          </div>
+          ${state.showImportExamPreview ? `
+            <div style="margin-top:10px; max-height:220px; overflow-y:auto; background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:10px;">
+              ${activeExamQuestions.length === 0 ? `<div style="font-size:12.5px; color:var(--muted);">هذا الامتحان فارغ حالياً — ابدأ بإضافة أسئلة له بالأسفل.</div>` : activeExamQuestions.map((q, i) => `
+                <div style="font-size:12.5px; padding:5px 0; border-bottom:1px dashed var(--border);">
+                  <strong>${i + 1}.</strong> ${escapeHTML(q.q)}
+                </div>
+              `).join("")}
+            </div>
+          ` : ""}
+        ` : `<div style="font-size:12.5px; color:#b45309; font-weight:700;">⚠️ هذه المادة لا تحتوي على امتحانات بعد. أضف امتحاناً من لوحة الإدارة أولاً.</div>`}
+      </div>
+
+      <!-- تبويبات سلسة للتبديل بين طرق الإضافة -->
+      <div class="mode-pills" style="margin:16px 0;">
+        <button type="button" class="mode-pill ${activeTab === "json" ? "active" : ""}" onclick="state.importTab = 'json'; render();">⚡ استيراد شفرة JSON (الأسرع)</button>
+        <button type="button" class="mode-pill ${activeTab === "manual" ? "active" : ""}" onclick="state.importTab = 'manual'; render();">✍️ إضافة سؤال يدوي</button>
+        <button type="button" class="mode-pill ${activeTab === "ocr" ? "active" : ""}" onclick="state.importTab = 'ocr'; render();">📑 PDF أو صور (OCR)</button>
+      </div>
+
+      ${activeTab === "json" ? `
+        <div class="draft-card">
+          <h3 style="color:var(--sub-heading); margin-bottom:8px;">⚡ استيراد شفرة امتحان JSON جاهزة</h3>
+          <p style="font-size:12.5px; color:var(--muted); margin-bottom:10px; line-height:1.7;">
+            الصق الشفرة مباشرة وسيتولى النظام إضافتها للامتحان المختار أعلاه، مع الترحيل التلقائي لأي أسئلة زائدة عن الحد المحدد.
+          </p>
           <div class="field">
-            <label>شرح / ملاحظة (اختياري)</label>
-            <input id="manualQNoteInput" type="text" placeholder="توضيح مختصر للإجابة" value="${escapeHTML(state.qNote)}" oninput="state.qNote = this.value;">
+            <textarea id="quickExamCodeArea" style="min-height:160px; direction:ltr; text-align:left;" placeholder='[{"type":"mcq","q":"...","options":["أ","ب","ج","د"],"answer":0,"note":"..."}]' oninput="state.quickCodeText = this.value;">${escapeHTML(state.quickCodeText)}</textarea>
           </div>
+          <button type="button" class="btn-success" style="width:auto; padding:10px 22px;" onclick="importQuickExamCode()">⚡ استيراد الشفرة الآن</button>
         </div>
-        <div class="field">
-          <label>نص السؤال</label>
-          <textarea id="manualQTextInput" placeholder="اكتب نص السؤال..." oninput="state.qText = this.value;">${escapeHTML(state.qText)}</textarea>
-        </div>
-        <div id="manualQuestionFieldsBox">
-          ${renderManualQuestionOptionsFields()}
-        </div>
-        <button type="button" class="btn-success" style="width:auto; padding:9px 18px;" onclick="addManualQuestionFromForm()">حفظ السؤال اليدوي</button>
-      </div>
+      ` : ""}
 
-      <!-- استيراد شفرة JSON سريعة -->
-      <div class="draft-card">
-        <h3 style="color:var(--sub-heading); margin-bottom:8px;">⚡ استيراد شفرة امتحان JSON جاهزة</h3>
-        <div class="field">
-          <textarea id="quickExamCodeArea" placeholder='[{"type":"mcq","q":"...","options":["أ","ب","ج","د"],"answer":0,"note":"..."}]' oninput="state.quickCodeText = this.value;">${escapeHTML(state.quickCodeText)}</textarea>
-        </div>
-        <button type="button" style="width:auto; padding:9px 18px;" onclick="importQuickExamCode()">استيراد الشفرة</button>
-      </div>
-
-      <!-- استخراج من PDF أو صور وتقسيم تلقائي -->
-      <div class="draft-card">
-        <h3 style="color:var(--sub-heading); margin-bottom:8px;">📑 استخراج من PDF أو صور وتقسيم تلقائي</h3>
-        <div class="upload-box">
-          <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
-            <label class="btn-secondary" style="padding:8px 14px; border-radius:10px; cursor:pointer; font-size:13px; font-weight:700;">
-              رفع ملف PDF
-              <input type="file" accept="application/pdf,.pdf" style="display:none;" onchange="handlePdfUpload(this)">
-            </label>
-            <label class="btn-secondary" style="padding:8px 14px; border-radius:10px; cursor:pointer; font-size:13px; font-weight:700;">
-              رفع صور (OCR)
-              <input type="file" accept="image/*" multiple style="display:none;" onchange="handleImagesUpload(this)">
-            </label>
+      ${activeTab === "manual" ? `
+        <div class="draft-card">
+          <h3 style="color:var(--sub-heading); margin-bottom:10px;">✍️ إضافة سؤال يدوي</h3>
+          <div class="form-grid">
+            <div class="field">
+              <label>نوع السؤال</label>
+              <select id="manualImportTypeSelect" style="width:100%;" onchange="changeManualImportType(this.value)">
+                <option value="mcq" ${state.importType === "mcq" ? "selected" : ""}>اختيار من متعدد</option>
+                <option value="tf" ${state.importType === "tf" ? "selected" : ""}>صح أو خطأ</option>
+                <option value="essay" ${state.importType === "essay" ? "selected" : ""}>مقالي (تصحيح ذكاء اصطناعي)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>شرح / ملاحظة (اختياري)</label>
+              <input id="manualQNoteInput" type="text" placeholder="توضيح مختصر للإجابة" value="${escapeHTML(state.qNote)}" oninput="state.qNote = this.value;">
+            </div>
           </div>
+          <div class="field">
+            <label>نص السؤال</label>
+            <textarea id="manualQTextInput" placeholder="اكتب نص السؤال..." oninput="state.qText = this.value;">${escapeHTML(state.qText)}</textarea>
+          </div>
+          <div id="manualQuestionFieldsBox">
+            ${renderManualQuestionOptionsFields()}
+          </div>
+          <button type="button" class="btn-success" style="width:auto; padding:9px 18px;" onclick="addManualQuestionFromForm()">حفظ السؤال اليدوي</button>
         </div>
-        <div class="field">
-          <textarea id="extractedTextArea" placeholder="الصق نص الأسئلة هنا (يفضل الفصل بـ --- بين كل سؤال)..." oninput="state.extractedText = this.value;">${escapeHTML(state.extractedText)}</textarea>
-        </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" style="width:auto; padding:8px 16px;" ${state.isExtracting ? "disabled" : ""} onclick="autoParseDrafts()">تقسيم الأسئلة إلى مسودات</button>
-          ${state.drafts.length ? `<button type="button" class="btn-success" style="width:auto; padding:8px 16px;" onclick="saveAllDraftsToSubject()">حفظ كل المسودات (${state.drafts.length})</button>` : ""}
-          ${state.selectedDraftIndices.length ? `<button type="button" class="btn-danger-outline" style="width:auto; padding:8px 14px;" onclick="deleteSelectedDrafts()">حذف المحدد (${state.selectedDraftIndices.length})</button>` : ""}
-        </div>
+      ` : ""}
 
-        ${state.drafts.length ? `
-          <div style="margin-top:14px;">
-            <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:10px; cursor:pointer;">
-              <input type="checkbox" ${state.selectedDraftIndices.length === state.drafts.length ? "checked" : ""} onchange="toggleSelectAllDrafts(this.checked)">
-              تحديد الكل
-            </label>
-            ${state.drafts.map((d, idx) => `
-              <div class="draft-card" style="background:var(--surface);">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-                  <label style="display:flex; align-items:center; gap:8px; font-weight:700; cursor:pointer;">
-                    <input type="checkbox" ${state.selectedDraftIndices.includes(idx) ? "checked" : ""} onchange="toggleDraftSelection(${idx}, this.checked)">
-                    <span>مسودة ${idx + 1} (${d.type === "tf" ? "صح/خطأ" : "اختياري"})</span>
-                  </label>
-                  <div style="display:flex; gap:6px;">
-                    <button type="button" class="btn-secondary" style="width:auto; padding:4px 10px; font-size:12px;" onclick="toggleDraftType(${idx})">تبديل النوع</button>
-                    <button type="button" class="btn-success" style="width:auto; padding:4px 12px; font-size:12px;" onclick="saveDraftToSubject(${idx})">حفظ</button>
-                    <button type="button" class="btn-danger-outline" style="width:auto; padding:4px 10px; font-size:12px;" onclick="deleteSingleDraft(${idx}); render();">حذف</button>
+      ${activeTab === "ocr" ? `
+        <div class="draft-card">
+          <h3 style="color:var(--sub-heading); margin-bottom:8px;">📑 استخراج من PDF أو صور وتقسيم تلقائي</h3>
+          <div class="upload-box">
+            <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+              <label class="btn-secondary" style="padding:8px 14px; border-radius:10px; cursor:pointer; font-size:13px; font-weight:700;">
+                رفع ملف PDF
+                <input type="file" accept="application/pdf,.pdf" style="display:none;" onchange="handlePdfUpload(this)">
+              </label>
+              <label class="btn-secondary" style="padding:8px 14px; border-radius:10px; cursor:pointer; font-size:13px; font-weight:700;">
+                رفع صور (OCR)
+                <input type="file" accept="image/*" multiple style="display:none;" onchange="handleImagesUpload(this)">
+              </label>
+            </div>
+          </div>
+          <div class="field">
+            <textarea id="extractedTextArea" placeholder="الصق نص الأسئلة هنا (يفضل الفصل بـ --- بين كل سؤال)..." oninput="state.extractedText = this.value;">${escapeHTML(state.extractedText)}</textarea>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" style="width:auto; padding:8px 16px;" ${state.isExtracting ? "disabled" : ""} onclick="autoParseDrafts()">تقسيم الأسئلة إلى مسودات</button>
+            ${state.drafts.length ? `<button type="button" class="btn-success" style="width:auto; padding:8px 16px;" onclick="saveAllDraftsToSubject()">حفظ كل المسودات (${state.drafts.length})</button>` : ""}
+            ${state.selectedDraftIndices.length ? `<button type="button" class="btn-danger-outline" style="width:auto; padding:8px 14px;" onclick="deleteSelectedDrafts()">حذف المحدد (${state.selectedDraftIndices.length})</button>` : ""}
+          </div>
+
+          ${state.drafts.length ? `
+            <div style="margin-top:14px;">
+              <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:10px; cursor:pointer;">
+                <input type="checkbox" ${state.selectedDraftIndices.length === state.drafts.length ? "checked" : ""} onchange="toggleSelectAllDrafts(this.checked)">
+                تحديد الكل
+              </label>
+              ${state.drafts.map((d, idx) => `
+                <div class="draft-card" style="background:var(--surface);">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+                    <label style="display:flex; align-items:center; gap:8px; font-weight:700; cursor:pointer;">
+                      <input type="checkbox" ${state.selectedDraftIndices.includes(idx) ? "checked" : ""} onchange="toggleDraftSelection(${idx}, this.checked)">
+                      <span>مسودة ${idx + 1} (${d.type === "tf" ? "صح/خطأ" : "اختياري"})</span>
+                    </label>
+                    <div style="display:flex; gap:6px;">
+                      <button type="button" class="btn-secondary" style="width:auto; padding:4px 10px; font-size:12px;" onclick="toggleDraftType(${idx})">تبديل النوع</button>
+                      <button type="button" class="btn-success" style="width:auto; padding:4px 12px; font-size:12px;" onclick="saveDraftToSubject(${idx})">حفظ</button>
+                      <button type="button" class="btn-danger-outline" style="width:auto; padding:4px 10px; font-size:12px;" onclick="deleteSingleDraft(${idx}); render();">حذف</button>
+                    </div>
                   </div>
-                </div>
-                <div class="field">
-                  <input type="text" value="${escapeHTML(d.q)}" oninput="state.drafts[${idx}].q = this.value;">
-                </div>
-                ${d.type === "mcq" ? `
-                  <div class="form-grid">
-                    ${d.options.map((opt, oIdx) => `
-                      <div style="display:flex; gap:6px; align-items:center;">
-                        <input type="text" value="${escapeHTML(opt)}" oninput="state.drafts[${idx}].options[${oIdx}] = this.value;">
-                        ${d.options.length > 2 ? `<button type="button" class="btn-danger-outline" style="width:auto; padding:6px 10px;" onclick="removeDraftOption(${idx}, ${oIdx})">×</button>` : ""}
-                      </div>
-                    `).join("")}
+                  <div class="field">
+                    <input type="text" value="${escapeHTML(d.q)}" oninput="state.drafts[${idx}].q = this.value;">
                   </div>
-                  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                  ${d.type === "mcq" ? `
+                    <div class="form-grid">
+                      ${d.options.map((opt, oIdx) => `
+                        <div style="display:flex; gap:6px; align-items:center;">
+                          <input type="text" value="${escapeHTML(opt)}" oninput="state.drafts[${idx}].options[${oIdx}] = this.value;">
+                          ${d.options.length > 2 ? `<button type="button" class="btn-danger-outline" style="width:auto; padding:6px 10px;" onclick="removeDraftOption(${idx}, ${oIdx})">×</button>` : ""}
+                        </div>
+                      `).join("")}
+                    </div>
+                    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                      <select style="width:auto;" onchange="state.drafts[${idx}].answer = Number(this.value);">
+                        ${d.options.map((_, oIdx) => `<option value="${oIdx}" ${Number(d.answer) === oIdx ? "selected" : ""}>الإجابة: الاختيار ${oIdx + 1}</option>`).join("")}
+                      </select>
+                      ${d.options.length < 6 ? `<button type="button" class="btn-secondary" style="width:auto; padding:6px 12px; font-size:12px;" onclick="addDraftOption(${idx})">+ اختيار</button>` : ""}
+                    </div>
+                  ` : `
                     <select style="width:auto;" onchange="state.drafts[${idx}].answer = Number(this.value);">
-                      ${d.options.map((_, oIdx) => `<option value="${oIdx}" ${Number(d.answer) === oIdx ? "selected" : ""}>الإجابة: الاختيار ${oIdx + 1}</option>`).join("")}
+                      <option value="0" ${Number(d.answer) === 0 ? "selected" : ""}>صح</option>
+                      <option value="1" ${Number(d.answer) === 1 ? "selected" : ""}>خطأ</option>
                     </select>
-                    ${d.options.length < 6 ? `<button type="button" class="btn-secondary" style="width:auto; padding:6px 12px; font-size:12px;" onclick="addDraftOption(${idx})">+ اختيار</button>` : ""}
-                  </div>
-                ` : `
-                  <select style="width:auto;" onchange="state.drafts[${idx}].answer = Number(this.value);">
-                    <option value="0" ${Number(d.answer) === 0 ? "selected" : ""}>صح</option>
-                    <option value="1" ${Number(d.answer) === 1 ? "selected" : ""}>خطأ</option>
-                  </select>
-                `}
-              </div>
-            `).join("")}
-          </div>
-        ` : ""}
-      </div>
+                  `}
+                </div>
+              `).join("")}
+            </div>
+          ` : ""}
+        </div>
+      ` : ""}
     </div>
   `;
 }
