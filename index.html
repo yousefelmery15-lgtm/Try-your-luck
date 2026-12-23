@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#2563eb">
 <title>جرب حظك قبل الامتحان 🙂</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4005,7 +4006,79 @@ async function saveExamGradingConfig(subjectId, examId, patch) {
 }
 
 function renderExamGradingPanel(filterSubj, activeExam) {
-  return "";
+  if (!filterSubj || !activeExam) return "";
+  const qs = Array.isArray(activeExam.questions)
+    ? activeExam.questions.filter(q => !(q && q.__isEmptySlot) && String(q?.q || "").trim())
+    : [];
+  const cfg = getExamGradingConfig(filterSubj.id, activeExam.id, qs.length);
+  const calc = computeExamQuestionWeights(qs, cfg);
+
+  return `
+    <div class="grading-box" style="margin-top:14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <div>
+          <strong style="color:var(--heading);">⚖️ إعدادات الدرجات وتوزيع الموضوعي والمقالي</strong>
+          <div style="font-size:12px; color:var(--muted);">الامتحان: ${escapeHTML(activeExam.title)} • عدد الأسئلة الفعلية: ${qs.length}</div>
+        </div>
+        <span class="badge">${calc.objCount} موضوعي • ${calc.essayCount} مقالي</span>
+      </div>
+
+      <div class="form-grid" style="margin-top:12px;">
+        <div class="field">
+          <label>الدرجة الكلية</label>
+          <input id="cfgTotalScore_${escapeHTML(activeExam.id)}" type="number" min="1" step="0.5" value="${escapeHTML(String(cfg.totalScore))}">
+        </div>
+        <div class="field">
+          <label>نظام التوزيع</label>
+          <select id="cfgScoringMode_${escapeHTML(activeExam.id)}" style="width:100%;">
+            <option value="percentage" ${cfg.scoringMode === "percentage" ? "selected" : ""}>نسبة مئوية للموضوعي والمقالي</option>
+            <option value="auto_by_type" ${cfg.scoringMode === "auto_by_type" ? "selected" : ""}>تلقائي (50% / 50%)</option>
+            <option value="manual_per_question" ${cfg.scoringMode === "manual_per_question" ? "selected" : ""}>يدوي لكل سؤال</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>نسبة الموضوعي %</label>
+          <input id="cfgObjPct_${escapeHTML(activeExam.id)}" type="number" min="0" max="100" value="${escapeHTML(String(cfg.objectiveSharePct))}">
+        </div>
+      </div>
+
+      <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; margin-bottom:10px; cursor:pointer;">
+        <input id="cfgAutoNorm_${escapeHTML(activeExam.id)}" type="checkbox" ${cfg.autoNormalize ? "checked" : ""}>
+        تطبيع تلقائي لمجموع الأوزان اليدوية ليتطابق مع الدرجة الكلية
+      </label>
+
+      <div class="grading-stats-grid">
+        <div class="grading-stat-card">
+          <div class="k">رصيد الموضوعي</div>
+          <div class="v">${calc.objPool}</div>
+        </div>
+        <div class="grading-stat-card">
+          <div class="k">رصيد المقالي</div>
+          <div class="v">${calc.essayPool}</div>
+        </div>
+        <div class="grading-stat-card">
+          <div class="k">المجموع الفعلي</div>
+          <div class="v">${calc.actualSum}</div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px;">
+        <button
+          type="button"
+          class="btn-success"
+          style="width:auto; padding:8px 16px; font-size:13px;"
+          onclick="saveExamGradingConfig('${escapeHTML(filterSubj.id)}', '${escapeHTML(activeExam.id)}', {
+            totalScore: Number(document.getElementById('cfgTotalScore_${escapeHTML(activeExam.id)}')?.value || ${cfg.totalScore}),
+            scoringMode: document.getElementById('cfgScoringMode_${escapeHTML(activeExam.id)}')?.value || 'percentage',
+            objectiveSharePct: Number(document.getElementById('cfgObjPct_${escapeHTML(activeExam.id)}')?.value ?? ${cfg.objectiveSharePct}),
+            autoNormalize: Boolean(document.getElementById('cfgAutoNorm_${escapeHTML(activeExam.id)}')?.checked)
+          })"
+        >
+          حفظ إعدادات الدرجات
+        </button>
+      </div>
+    </div>
+  `;
 }
 
 function initDefaultView() {
@@ -4478,7 +4551,7 @@ async function finishExam() {
     ? { id: "__mistakes_review__", title: "⚠️ مراجعة أخطائي السابقة", questions: state.sessionQuestions }
     : getExamById(state.subjectId, state.examId, false);
 
-  const qs = state.sessionQuestions.length ? state.sessionQuestions : (exam ? exam.questions : []);
+  const qs = (state.sessionQuestions.length ? state.sessionQuestions : (exam ? exam.questions : [])).filter(q => q && !(q.__isEmptySlot) && String(q.q || '').trim());
   if (!subj || !exam || !qs.length) return;
   const durationMs = Number(exam.durationMinutes || 0) * 60 * 1000;
   const timeExpired = durationMs > 0 && state.examStartedAt && Date.now() - state.examStartedAt >= durationMs;
@@ -5951,7 +6024,7 @@ async function addManualQuestionFromForm() {
 
   const next = JSON.parse(JSON.stringify(catalogData));
   const createdExams = [];
-  const placed = placeQuestionWithAuto50Cap(next, subj.id, examId, questionObj, createdExams);
+  const placed = placeQuestionWithConfiguredOverflow(next, subj.id, examId, questionObj, createdExams);
 
   state.qText = "";
   state.opt0 = "";
