@@ -1433,18 +1433,26 @@ footer {
 }
 .mode-pill {
   width: auto;
-  padding: 7px 14px;
+  padding: 9px 16px;
   border-radius: 999px;
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 800;
   background: var(--surface);
-  color: var(--text);
-  border: 1.5px solid var(--border);
+  color: var(--text-strong);
+  border: 1.5px solid #cbd5e1;
+  cursor: pointer;
 }
-.mode-pill.active {
-  background: var(--primary);
-  color: #fff;
+.mode-pill:hover:not(:disabled) {
+  background: var(--primary-soft);
   border-color: var(--primary);
+  color: var(--primary-text);
+}
+.mode-pill.active,
+.mode-pill[aria-selected="true"] {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
 }
 .grading-stats-grid {
   display: grid;
@@ -4500,7 +4508,10 @@ function openImport() {
   const targetSubj = subjects.find(s => s.id === state.importTargetSubject) || subjects[0];
   if (targetSubj) {
     state.importTargetSubject = targetSubj.id;
-    state.importTargetExam = targetSubj.exams[0] ? targetSubj.exams[0].id : "";
+    const hasExam = targetSubj.exams.some(e => e.id === state.importTargetExam);
+    if (!hasExam) {
+      state.importTargetExam = targetSubj.exams[0] ? targetSubj.exams[0].id : "";
+    }
   }
   state.view = "import";
   state.statusMsg = "";
@@ -4736,6 +4747,28 @@ function toggleAllResultNotes() {
 function toggleBankAnswer(key) {
   state.revealedNotes[key] = !state.revealedNotes[key];
   updateBankResultsDOM();
+}
+
+
+function handleImportSubjectChange(subjId) {
+  state.importTargetSubject = subjId;
+  const s = getSubjectById(subjId, true, true);
+  const exams = s && Array.isArray(s.exams) ? s.exams : [];
+  state.importTargetExam = exams[0] ? exams[0].id : "";
+  state.statusMsg = "";
+  render();
+}
+
+function handleImportExamChange(examId) {
+  state.importTargetExam = examId;
+  state.statusMsg = "";
+  render();
+}
+
+function switchImportTab(tabName) {
+  state.importTab = (tabName === "manual" || tabName === "ocr" || tabName === "json") ? tabName : "json";
+  state.statusMsg = "";
+  render();
 }
 
 function changeManualImportType(nextType) {
@@ -7470,13 +7503,13 @@ function renderImportPage() {
         <div class="form-grid" style="margin-bottom:10px;">
           <div class="field" style="margin-bottom:0;">
             <label>1️⃣ اختر المادة المستهدفة</label>
-            <select id="importTargetSubjectSelect" style="width:100%;" onchange="state.importTargetSubject = this.value; const s = getSubjectById(this.value, true, true); state.importTargetExam = s && s.exams[0] ? s.exams[0].id : ''; render();">
+            <select id="importTargetSubjectSelect" style="width:100%;" onchange="handleImportSubjectChange(this.value)">
               ${subjects.map(s => `<option value="${escapeHTML(s.id)}" ${targetSubj && s.id === targetSubj.id ? "selected" : ""}>${escapeHTML(s.emoji)} ${escapeHTML(s.title)} (${s.exams.length} امتحان)</option>`).join("")}
             </select>
           </div>
           <div class="field" style="margin-bottom:0;">
             <label>2️⃣ اختر الامتحان داخل المادة</label>
-            <select id="importTargetExamSelect" style="width:100%;" onchange="state.importTargetExam = this.value; render();">
+            <select id="importTargetExamSelect" style="width:100%;" onchange="handleImportExamChange(this.value)">
               ${exams.length === 0
                 ? `<option value="">لا توجد امتحانات — أضف امتحاناً من لوحة الإدارة أولاً</option>`
                 : exams.map(ex => {
@@ -7509,10 +7542,10 @@ function renderImportPage() {
       </div>
 
       <!-- تبويبات سلسة للتبديل بين طرق الإضافة -->
-      <div class="mode-pills" style="margin:16px 0;">
-        <button type="button" class="mode-pill ${activeTab === "json" ? "active" : ""}" onclick="state.importTab = 'json'; render();">⚡ استيراد شفرة JSON (الأسرع)</button>
-        <button type="button" class="mode-pill ${activeTab === "manual" ? "active" : ""}" onclick="state.importTab = 'manual'; render();">✍️ إضافة سؤال يدوي</button>
-        <button type="button" class="mode-pill ${activeTab === "ocr" ? "active" : ""}" onclick="state.importTab = 'ocr'; render();">📑 PDF أو صور (OCR)</button>
+      <div class="mode-pills" role="tablist" style="margin:16px 0;">
+        <button type="button" role="tab" aria-selected="${activeTab === "json" ? "true" : "false"}" class="mode-pill ${activeTab === "json" ? "active" : ""}" onclick="switchImportTab('json')">⚡ استيراد شفرة JSON (الأسرع)</button>
+        <button type="button" role="tab" aria-selected="${activeTab === "manual" ? "true" : "false"}" class="mode-pill ${activeTab === "manual" ? "active" : ""}" onclick="switchImportTab('manual')">✍️ إضافة سؤال يدوي</button>
+        <button type="button" role="tab" aria-selected="${activeTab === "ocr" ? "true" : "false"}" class="mode-pill ${activeTab === "ocr" ? "active" : ""}" onclick="switchImportTab('ocr')">📑 PDF أو صور (OCR)</button>
       </div>
 
       ${activeTab === "json" ? `
@@ -7724,6 +7757,9 @@ Object.assign(window, {
   toggleAllResultNotes,
   toggleBankAnswer,
   changeManualImportType,
+  handleImportSubjectChange,
+  handleImportExamChange,
+  switchImportTab,
   updateBankResultsDOM,
   toggleCollapseSection,
   toggleOnlineDrawer,
