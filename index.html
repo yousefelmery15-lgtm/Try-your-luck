@@ -3800,7 +3800,9 @@ let state = {
   slotsExamId: "",
   manageMsg: "",
   collapseAnnouncement: false,
+  collapseWelcomeMessage: true,
   collapseHonorAdmin: false,
+  examManageTab: "list",
   collapseVideos: true,
   collapsePdfs: true,
   collapseVisitors: true,
@@ -4140,6 +4142,254 @@ async function saveExamGradingConfig(subjectId, examId, patch) {
   render();
 }
 
+
+async function setExamScoreOnePointPerQuestion(subjectId, examId) {
+  if (!isAdmin() || !subjectId || !examId) return;
+  const exam = getExamById(subjectId, examId, false);
+  const qs = exam && Array.isArray(exam.questions)
+    ? exam.questions.filter(q => !(q && q.__isEmptySlot) && String(q?.q || "").trim())
+    : [];
+  const count = Math.max(1, qs.length);
+  const key = `${subjectId}::${examId}`;
+  const current = getExamGradingConfig(subjectId, examId, count);
+  const nextWeights = {};
+  qs.forEach((_, idx) => { nextWeights[String(idx)] = 1; });
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  if (!next.examGradingConfigs || typeof next.examGradingConfigs !== "object") next.examGradingConfigs = {};
+  next.examGradingConfigs[key] = {
+    ...current,
+    totalScore: count,
+    scoringMode: "manual_per_question",
+    autoNormalize: false,
+    questionWeights: nextWeights
+  };
+  await persistCatalog(next);
+  state.manageMsg = `تم ضبط درجة الامتحان لتصبح (${count}) بحيث لكل سؤال (1 درجة) بالضبط.`;
+  render();
+}
+
+async function saveExamMetadataEdit(subjectId, examId) {
+  if (!isAdmin() || !subjectId || !examId) return;
+  const titleEl = document.getElementById(`editExamTitle_${examId}`);
+  const durEl = document.getElementById(`editExamDuration_${examId}`);
+  const limitEl = document.getElementById(`editExamLimit_${examId}`);
+  const honorEl = document.getElementById(`editExamHonor_${examId}`);
+
+  const newTitle = (titleEl ? titleEl.value : "").trim();
+  const newDuration = Math.max(0, Number(durEl ? durEl.value : 0) || 0);
+  const newLimit = Math.max(0, Number(limitEl ? limitEl.value : 0) || 0);
+  const newHonor = Boolean(honorEl ? honorEl.checked : true);
+
+  if (!newTitle) {
+    state.manageMsg = "لا يمكن ترك اسم الامتحان فارغًا.";
+    render();
+    return;
+  }
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  let updated = false;
+
+  if (next.extraExams && Array.isArray(next.extraExams[subjectId])) {
+    next.extraExams[subjectId] = next.extraExams[subjectId].map(ex => {
+      if (ex.id === examId) {
+        updated = true;
+        return {
+          ...ex,
+          title: newTitle,
+          durationMinutes: newDuration,
+          questionLimit: newLimit,
+          questionCapacity: newLimit || ex.questionCapacity || 0,
+          honorEnabled: newHonor
+        };
+      }
+      return ex;
+    });
+  }
+
+  if (!updated && Array.isArray(next.extraSubjects)) {
+    next.extraSubjects = next.extraSubjects.map(s => {
+      if (s.id === subjectId && Array.isArray(s.exams)) {
+        return {
+          ...s,
+          exams: s.exams.map(ex => {
+            if (ex.id === examId) {
+              updated = true;
+              return {
+                ...ex,
+                title: newTitle,
+                durationMinutes: newDuration,
+                questionLimit: newLimit,
+                questionCapacity: newLimit || ex.questionCapacity || 0,
+                honorEnabled: newHonor
+              };
+            }
+            return ex;
+          })
+        };
+      }
+      return s;
+    });
+  }
+
+  await persistCatalog(next);
+  state.manageMsg = `تم حفظ تعديلات بيانات الامتحان «${newTitle}» بنجاح.`;
+  render();
+}
+
+async function deleteQuestionFromExam(subjectId, examId, slotIndex) {
+  if (!isAdmin() || !subjectId || !examId) return;
+  const ok = await openConfirmModal(
+    `هل أنت متأكد من حذف السؤال رقم (${Number(slotIndex) + 1}) من هذا الامتحان؟ سيتم إعادة ترتيب باقي الأسئلة تلقائيًا.`,
+    "تأكيد حذف سؤال",
+    "حذف السؤال"
+  );
+  if (!ok) return;
+
+  const qKey = `${subjectId}::${examId}`;
+  const next = JSON.parse(JSON.stringify(catalogData));
+  if (!next.customQuestions || !Array.isArray(next.customQuestions[qKey])) {
+    state.manageMsg = "تعذر العثور على قائمة أسئلة هذا الامتحان.";
+    render();
+    return;
+  }
+
+  // إزالة السؤال المحدد مع تنظيف الفجوات
+  next.customQuestions[qKey].splice(Number(slotIndex), 1);
+
+  // إزالة أي تعديلات قديمة مرتبطة بهذا الامتحان لتفادي عدم تطابق الفهارس
+  if (next.questionOverrides && typeof next.questionOverrides === "object") {
+    const prefix = `${qKey}::`;
+    Object.keys(next.questionOverrides).forEach(k => {
+      if (k.startsWith(prefix)) delete next.questionOverrides[k];
+    });
+  }
+
+  // تحديث سعة الخانات إذا كانت مسجلة
+  if (next.slotCapacity && Object.prototype.hasOwnProperty.call(next.slotCapacity, qKey)) {
+    next.slotCapacity[qKey] = Math.max(0, next.customQuestions[qKey].length);
+  }
+
+  // تحديث الأوزان اليدوية إن وجدت
+  if (next.examGradingConfigs && next.examGradingConfigs[qKey]) {
+    const cfg = next.examGradingConfigs[qKey];
+    if (cfg.questionWeights && typeof cfg.questionWeights === "object") {
+      const rebuilt = {};
+      let newIdx = 0;
+      const oldLen = next.customQuestions[qKey].length + 1;
+      for (let i = 0; i < oldLen; i++) {
+        if (i === Number(slotIndex)) continue;
+        if (cfg.questionWeights[String(i)] !== undefined) {
+          rebuilt[String(newIdx)] = cfg.questionWeights[String(i)];
+        }
+        newIdx++;
+      }
+      cfg.questionWeights = rebuilt;
+    }
+  }
+
+  if (state.editingSlot && state.editingSlot.subjectId === subjectId && state.editingSlot.examId === examId && state.editingSlot.slotIndex === Number(slotIndex)) {
+    state.editingSlot = null;
+  }
+
+  await persistCatalog(next);
+  state.manageMsg = `تم حذف السؤال بنجاح. عدد الأسئلة الحالي: (${next.customQuestions[qKey].filter(q => q && String(q.q || "").trim()).length}).`;
+  render();
+}
+
+function startEditingExamQuestion(subjectId, examId, slotIndex) {
+  if (!isAdmin()) return;
+  const exam = getExamById(subjectId, examId, true);
+  if (!exam) return;
+  const qObj = exam.questions.find(q => Number(q.__slotIndex) === Number(slotIndex));
+  if (!qObj) return;
+
+  state.editingSlot = { subjectId, examId, slotIndex: Number(slotIndex) };
+  state.editQType = qObj.type || "mcq";
+  state.editQText = qObj.q || "";
+  state.editQOpts = Array.isArray(qObj.options) && qObj.options.length
+    ? [...qObj.options]
+    : (state.editQType === "tf" ? ["صح", "خطأ"] : ["", "", "", ""]);
+  state.editQAns = Number(qObj.answer) || 0;
+  state.editQNote = qObj.note || qObj.modelAnswer || "";
+  state.editFormError = "";
+  render();
+}
+
+function cancelEditingExamQuestion() {
+  state.editingSlot = null;
+  state.editFormError = "";
+  render();
+}
+
+async function saveEditedExamQuestion() {
+  if (!isAdmin() || !state.editingSlot) return;
+  const { subjectId, examId, slotIndex } = state.editingSlot;
+  const qText = (state.editQText || "").trim();
+  if (!qText) {
+    state.editFormError = "اكتب نص السؤال أولاً.";
+    render();
+    return;
+  }
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  const qKey = `${subjectId}::${examId}`;
+  if (!next.customQuestions || !Array.isArray(next.customQuestions[qKey])) {
+    state.editFormError = "تعذر العثور على الامتحان.";
+    render();
+    return;
+  }
+
+  let updatedObj;
+  if (state.editQType === "essay") {
+    updatedObj = {
+      ...(next.customQuestions[qKey][slotIndex] || {}),
+      type: "essay",
+      q: qText,
+      options: [],
+      answer: 0,
+      modelAnswer: (state.editQNote || "").trim(),
+      note: (state.editQNote || "").trim()
+    };
+  } else if (state.editQType === "tf") {
+    updatedObj = {
+      ...(next.customQuestions[qKey][slotIndex] || {}),
+      type: "tf",
+      q: qText,
+      options: ["صح", "خطأ"],
+      answer: Number(state.editQAns) === 1 ? 1 : 0,
+      note: (state.editQNote || "").trim()
+    };
+  } else {
+    const cleanOpts = (state.editQOpts || []).map(o => String(o || "").trim()).filter(Boolean);
+    if (cleanOpts.length < 2) {
+      state.editFormError = "اكتب اختيارين على الأقل.";
+      render();
+      return;
+    }
+    const safeAns = Number(state.editQAns) < cleanOpts.length ? Number(state.editQAns) : 0;
+    updatedObj = {
+      ...(next.customQuestions[qKey][slotIndex] || {}),
+      type: "mcq",
+      q: qText,
+      options: cleanOpts,
+      answer: safeAns,
+      note: (state.editQNote || "").trim()
+    };
+  }
+
+  next.customQuestions[qKey][slotIndex] = updatedObj;
+  if (next.questionOverrides && next.questionOverrides[`${qKey}::${slotIndex}`]) {
+    delete next.questionOverrides[`${qKey}::${slotIndex}`];
+  }
+
+  state.editingSlot = null;
+  state.editFormError = "";
+  await persistCatalog(next);
+  state.manageMsg = `تم حفظ تعديل السؤال رقم (${slotIndex + 1}) بنجاح.`;
+  render();
+}
+
 function renderExamGradingPanel(filterSubj, activeExam) {
   if (!filterSubj || !activeExam) return "";
   const qs = Array.isArray(activeExam.questions)
@@ -4147,70 +4397,231 @@ function renderExamGradingPanel(filterSubj, activeExam) {
     : [];
   const cfg = getExamGradingConfig(filterSubj.id, activeExam.id, qs.length);
   const calc = computeExamQuestionWeights(qs, cfg);
+  const isEditingThisExam = state.editingSlot && state.editingSlot.subjectId === filterSubj.id && state.editingSlot.examId === activeExam.id;
 
   return `
     <div class="grading-box" style="margin-top:14px;">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
         <div>
-          <strong style="color:var(--heading);">⚖️ إعدادات الدرجات وتوزيع الموضوعي والمقالي</strong>
-          <div style="font-size:12px; color:var(--muted);">الامتحان: ${escapeHTML(activeExam.title)} • عدد الأسئلة الفعلية: ${qs.length}</div>
+          <strong style="color:var(--heading);">✏️ تعديل الامتحان: ${escapeHTML(activeExam.title)}</strong>
+          <div style="font-size:12px; color:var(--muted);">عدد الأسئلة الفعلية: ${qs.length} سؤال • الدرجة الحالية: ${cfg.totalScore}</div>
         </div>
         <span class="badge">${calc.objCount} موضوعي • ${calc.essayCount} مقالي</span>
       </div>
 
-      <div class="form-grid" style="margin-top:12px;">
-        <div class="field">
-          <label>الدرجة الكلية</label>
-          <input id="cfgTotalScore_${escapeHTML(activeExam.id)}" type="number" min="1" step="0.5" value="${escapeHTML(String(cfg.totalScore))}">
+      <!-- تعديل بيانات الامتحان الأساسية -->
+      <div style="margin-top:12px; padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--surface);">
+        <div style="font-size:13px; font-weight:800; color:var(--sub-heading); margin-bottom:8px;">⚙️ بيانات الامتحان الأساسية</div>
+        <div class="form-grid">
+          <div class="field">
+            <label>اسم الامتحان</label>
+            <input id="editExamTitle_${escapeHTML(activeExam.id)}" type="text" value="${escapeHTML(activeExam.title)}">
+          </div>
+          <div class="field">
+            <label>المدة بالدقائق (0 = بدون وقت)</label>
+            <input id="editExamDuration_${escapeHTML(activeExam.id)}" type="number" min="0" value="${escapeHTML(String(activeExam.durationMinutes || 0))}">
+          </div>
+          <div class="field">
+            <label>حد الأسئلة في المحاولة (0 = الكل)</label>
+            <input id="editExamLimit_${escapeHTML(activeExam.id)}" type="number" min="0" value="${escapeHTML(String(activeExam.questionLimit || 0))}">
+          </div>
         </div>
-        <div class="field">
-          <label>نظام التوزيع</label>
-          <select id="cfgScoringMode_${escapeHTML(activeExam.id)}" style="width:100%;">
-            <option value="percentage" ${cfg.scoringMode === "percentage" ? "selected" : ""}>نسبة مئوية للموضوعي والمقالي</option>
-            <option value="auto_by_type" ${cfg.scoringMode === "auto_by_type" ? "selected" : ""}>تلقائي (50% / 50%)</option>
-            <option value="manual_per_question" ${cfg.scoringMode === "manual_per_question" ? "selected" : ""}>يدوي لكل سؤال</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>نسبة الموضوعي %</label>
-          <input id="cfgObjPct_${escapeHTML(activeExam.id)}" type="number" min="0" max="100" value="${escapeHTML(String(cfg.objectiveSharePct))}">
-        </div>
-      </div>
-
-      <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; margin-bottom:10px; cursor:pointer;">
-        <input id="cfgAutoNorm_${escapeHTML(activeExam.id)}" type="checkbox" ${cfg.autoNormalize ? "checked" : ""}>
-        تطبيع تلقائي لمجموع الأوزان اليدوية ليتطابق مع الدرجة الكلية
-      </label>
-
-      <div class="grading-stats-grid">
-        <div class="grading-stat-card">
-          <div class="k">رصيد الموضوعي</div>
-          <div class="v">${calc.objPool}</div>
-        </div>
-        <div class="grading-stat-card">
-          <div class="k">رصيد المقالي</div>
-          <div class="v">${calc.essayPool}</div>
-        </div>
-        <div class="grading-stat-card">
-          <div class="k">المجموع الفعلي</div>
-          <div class="v">${calc.actualSum}</div>
-        </div>
-      </div>
-
-      <div style="margin-top:12px;">
+        <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; margin-bottom:10px; cursor:pointer;">
+          <input id="editExamHonor_${escapeHTML(activeExam.id)}" type="checkbox" ${activeExam.honorEnabled !== false ? "checked" : ""}>
+          إرسال الدرجات المتميزة تلقائيًا لطلبات القائمة الشرفية
+        </label>
         <button
           type="button"
-          class="btn-success"
-          style="width:auto; padding:8px 16px; font-size:13px;"
-          onclick="saveExamGradingConfig('${escapeHTML(filterSubj.id)}', '${escapeHTML(activeExam.id)}', {
-            totalScore: Number(document.getElementById('cfgTotalScore_${escapeHTML(activeExam.id)}')?.value || ${cfg.totalScore}),
-            scoringMode: document.getElementById('cfgScoringMode_${escapeHTML(activeExam.id)}')?.value || 'percentage',
-            objectiveSharePct: Number(document.getElementById('cfgObjPct_${escapeHTML(activeExam.id)}')?.value ?? ${cfg.objectiveSharePct}),
-            autoNormalize: Boolean(document.getElementById('cfgAutoNorm_${escapeHTML(activeExam.id)}')?.checked)
-          })"
+          class="btn-secondary"
+          style="width:auto; padding:7px 14px; font-size:12.5px;"
+          onclick="saveExamMetadataEdit('${escapeHTML(filterSubj.id)}', '${escapeHTML(activeExam.id)}')"
         >
-          حفظ إعدادات الدرجات
+          حفظ بيانات الامتحان
         </button>
+      </div>
+
+      <!-- إعدادات الدرجات -->
+      <div style="margin-top:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+          <div style="font-size:13px; font-weight:800; color:var(--sub-heading);">⚖️ تعديل الدرجة الكلية وتوزيعها</div>
+          ${qs.length > 0 ? `
+            <button
+              type="button"
+              style="width:auto; padding:6px 12px; font-size:12px; background:#0ea5e9;"
+              onclick="setExamScoreOnePointPerQuestion('${escapeHTML(filterSubj.id)}', '${escapeHTML(activeExam.id)}')"
+            >
+              ⚡ ضبط سريع: درجة لكل سؤال (${qs.length} درجة)
+            </button>
+          ` : ""}
+        </div>
+
+        <div class="form-grid" style="margin-top:8px;">
+          <div class="field">
+            <label>الدرجة الكلية</label>
+            <input id="cfgTotalScore_${escapeHTML(activeExam.id)}" type="number" min="1" step="0.5" value="${escapeHTML(String(cfg.totalScore))}">
+          </div>
+          <div class="field">
+            <label>نظام التوزيع</label>
+            <select id="cfgScoringMode_${escapeHTML(activeExam.id)}" style="width:100%;">
+              <option value="percentage" ${cfg.scoringMode === "percentage" ? "selected" : ""}>نسبة مئوية للموضوعي والمقالي</option>
+              <option value="auto_by_type" ${cfg.scoringMode === "auto_by_type" ? "selected" : ""}>تلقائي (50% / 50%)</option>
+              <option value="manual_per_question" ${cfg.scoringMode === "manual_per_question" ? "selected" : ""}>يدوي لكل سؤال</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>نسبة الموضوعي %</label>
+            <input id="cfgObjPct_${escapeHTML(activeExam.id)}" type="number" min="0" max="100" value="${escapeHTML(String(cfg.objectiveSharePct))}">
+          </div>
+        </div>
+
+        <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; margin-bottom:10px; cursor:pointer;">
+          <input id="cfgAutoNorm_${escapeHTML(activeExam.id)}" type="checkbox" ${cfg.autoNormalize ? "checked" : ""}>
+          تطبيع تلقائي لمجموع الأوزان اليدوية ليتطابق مع الدرجة الكلية
+        </label>
+
+        <div class="grading-stats-grid">
+          <div class="grading-stat-card">
+            <div class="k">رصيد الموضوعي</div>
+            <div class="v">${calc.objPool}</div>
+          </div>
+          <div class="grading-stat-card">
+            <div class="k">رصيد المقالي</div>
+            <div class="v">${calc.essayPool}</div>
+          </div>
+          <div class="grading-stat-card">
+            <div class="k">المجموع الفعلي</div>
+            <div class="v">${calc.actualSum}</div>
+          </div>
+        </div>
+
+        <div style="margin-top:12px;">
+          <button
+            type="button"
+            class="btn-success"
+            style="width:auto; padding:8px 16px; font-size:13px;"
+            onclick="saveExamGradingConfig('${escapeHTML(filterSubj.id)}', '${escapeHTML(activeExam.id)}', {
+              totalScore: Number(document.getElementById('cfgTotalScore_${escapeHTML(activeExam.id)}')?.value || ${cfg.totalScore}),
+              scoringMode: document.getElementById('cfgScoringMode_${escapeHTML(activeExam.id)}')?.value || 'percentage',
+              objectiveSharePct: Number(document.getElementById('cfgObjPct_${escapeHTML(activeExam.id)}')?.value ?? ${cfg.objectiveSharePct}),
+              autoNormalize: Boolean(document.getElementById('cfgAutoNorm_${escapeHTML(activeExam.id)}')?.checked)
+            })"
+          >
+            حفظ إعدادات الدرجات
+          </button>
+        </div>
+      </div>
+
+      <!-- إدارة أسئلة الامتحان (تعديل / حذف) -->
+      <div style="margin-top:18px; padding-top:14px; border-top:1px solid var(--border);">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <strong style="color:var(--sub-heading); font-size:14px;">🗂️ أسئلة الامتحان (${qs.length}) — يمكنك تعديل أو حذف أي سؤال</strong>
+          <button
+            type="button"
+            class="btn-secondary"
+            style="width:auto; padding:5px 12px; font-size:12px;"
+            onclick="state.importTargetSubject='${escapeHTML(filterSubj.id)}'; state.importTargetExam='${escapeHTML(activeExam.id)}'; openImport();"
+          >
+            + إضافة أسئلة لهذا الامتحان
+          </button>
+        </div>
+
+        ${isEditingThisExam ? `
+          <div style="background:var(--surface); border:2px solid var(--primary); border-radius:14px; padding:14px; margin-bottom:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <strong style="color:var(--primary-text);">✏️ تعديل السؤال رقم (${Number(state.editingSlot.slotIndex) + 1})</strong>
+              <button type="button" class="btn-secondary" style="width:auto; padding:4px 10px; font-size:12px;" onclick="cancelEditingExamQuestion()">إلغاء</button>
+            </div>
+            ${state.editFormError ? `<div class="status-box">${escapeHTML(state.editFormError)}</div>` : ""}
+            <div class="field">
+              <label>نوع السؤال</label>
+              <select style="width:100%;" onchange="state.editQType = this.value; if(this.value==='tf'){state.editQOpts=['صح','خطأ'];state.editQAns=0;} else if(this.value==='mcq' && (!state.editQOpts || state.editQOpts.length<2)){state.editQOpts=['','','',''];state.editQAns=0;} render();">
+                <option value="mcq" ${state.editQType === "mcq" ? "selected" : ""}>اختيار من متعدد</option>
+                <option value="tf" ${state.editQType === "tf" ? "selected" : ""}>صح أو خطأ</option>
+                <option value="essay" ${state.editQType === "essay" ? "selected" : ""}>مقالي</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>نص السؤال</label>
+              <textarea oninput="state.editQText = this.value;">${escapeHTML(state.editQText)}</textarea>
+            </div>
+            ${state.editQType === "mcq" ? `
+              <div class="form-grid">
+                ${(state.editQOpts || []).map((opt, oi) => `
+                  <div class="field">
+                    <label>الاختيار ${oi + 1}</label>
+                    <input type="text" value="${escapeHTML(opt)}" oninput="state.editQOpts[${oi}] = this.value;">
+                  </div>
+                `).join("")}
+              </div>
+              <div class="field">
+                <label>الإجابة الصحيحة</label>
+                <select style="width:100%;" onchange="state.editQAns = Number(this.value);">
+                  ${(state.editQOpts || []).map((_, oi) => `<option value="${oi}" ${Number(state.editQAns) === oi ? "selected" : ""}>الاختيار ${oi + 1}</option>`).join("")}
+                </select>
+              </div>
+            ` : state.editQType === "tf" ? `
+              <div class="field">
+                <label>الإجابة الصحيحة</label>
+                <select style="width:100%;" onchange="state.editQAns = Number(this.value);">
+                  <option value="0" ${Number(state.editQAns) === 0 ? "selected" : ""}>صح</option>
+                  <option value="1" ${Number(state.editQAns) === 1 ? "selected" : ""}>خطأ</option>
+                </select>
+              </div>
+            ` : ""}
+            <div class="field">
+              <label>${state.editQType === "essay" ? "الإجابة النموذجية / ملاحظة" : "شرح أو ملاحظة (اختياري)"}</label>
+              <input type="text" value="${escapeHTML(state.editQNote)}" oninput="state.editQNote = this.value;">
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-success" style="width:auto; padding:8px 18px;" onclick="saveEditedExamQuestion()">حفظ تعديل السؤال</button>
+              <button type="button" class="btn-secondary" style="width:auto; padding:8px 14px;" onclick="cancelEditingExamQuestion()">إلغاء</button>
+            </div>
+          </div>
+        ` : ""}
+
+        ${qs.length === 0 ? `<div class="empty-msg">لا توجد أسئلة في هذا الامتحان حتى الآن.</div>` : `
+          <div style="max-height:460px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
+            ${qs.map((qObj, idx) => {
+              const slotIdx = Number(qObj.__slotIndex ?? idx);
+              const qWeight = Number(calc.weights[idx] ?? 1);
+              return `
+                <div class="slot-row" style="background:var(--surface); align-items:flex-start;">
+                  <div style="flex:1; min-width:200px;">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                      <span class="badge">سؤال ${idx + 1}</span>
+                      <span class="badge">${qObj.type === "essay" ? "مقالي" : (qObj.type === "tf" ? "صح/خطأ" : "اختياري")}</span>
+                      <span class="badge badge-live">${qWeight} درجة</span>
+                    </div>
+                    <div style="font-size:13.5px; font-weight:700; color:var(--text-strong); line-height:1.6;">${escapeHTML(qObj.q)}</div>
+                    ${qObj.type !== "essay" && Array.isArray(qObj.options) ? `
+                      <div style="font-size:12px; color:var(--muted); margin-top:4px;">
+                        الإجابة الصحيحة: <strong style="color:#16a34a;">${escapeHTML(qObj.options[qObj.answer] || "")}</strong>
+                      </div>
+                    ` : ""}
+                  </div>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button
+                      type="button"
+                      class="btn-secondary"
+                      style="width:auto; padding:5px 11px; font-size:12px;"
+                      onclick="startEditingExamQuestion('${escapeHTML(filterSubj.id)}', '${escapeHTML(activeExam.id)}', ${slotIdx})"
+                    >
+                      ✏️ تعديل
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-danger-outline"
+                      style="width:auto; padding:5px 11px; font-size:12px;"
+                      onclick="deleteQuestionFromExam('${escapeHTML(filterSubj.id)}', '${escapeHTML(activeExam.id)}', ${slotIdx})"
+                    >
+                      🗑️ حذف
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        `}
       </div>
     </div>
   `;
@@ -4425,13 +4836,17 @@ function getResultsHistory() {
 }
 
 function saveResultRecord(record) {
-  const list = getResultsHistory();
-  list.unshift(record);
-  localStorage.setItem(RESULTS_KEY, JSON.stringify(list));
+  try {
+    const list = getResultsHistory();
+    list.unshift(record);
+    localStorage.setItem(RESULTS_KEY, JSON.stringify(list.slice(0, 200)));
+  } catch {}
 }
 
 function clearResultsHistory() {
-  localStorage.removeItem(RESULTS_KEY);
+  try {
+    localStorage.removeItem(RESULTS_KEY);
+  } catch {}
   render();
 }
 
@@ -4845,6 +5260,7 @@ async function finishExam() {
   state.revealedNotes = {};
   state.showAllResultNotes = false;
   state.examAutoSubmitting = false;
+  if (window.__examAutoSubmitTimer) { clearTimeout(window.__examAutoSubmitTimer); window.__examAutoSubmitTimer = null; }
   const fullResult = { ...record, details, isMistakesReview, sentToHonorApproval };
   if (!isMistakesReview) {
     saveCompletedExamRecord(subj.id, exam.id, fullResult);
@@ -5196,6 +5612,7 @@ async function createNewExamInSubject() {
   state.newExamHonorEnabled = true;
   state.manageSubjectFilter = subjId;
   state.slotsExamId = examId;
+  state.examManageTab = "list";
   state.importTargetSubject = subjId;
   state.importTargetExam = examId;
   state.manageMsg = `جاري حفظ الامتحان «${title}»...`;
@@ -5242,6 +5659,9 @@ async function deleteExamFromSubject(subjectId, examId, examTitle = "") {
   }
   if (next.slotCapacity && Object.prototype.hasOwnProperty.call(next.slotCapacity, qKey)) {
     delete next.slotCapacity[qKey];
+  }
+  if (next.examGradingConfigs && Object.prototype.hasOwnProperty.call(next.examGradingConfigs, qKey)) {
+    delete next.examGradingConfigs[qKey];
   }
   if (next.questionOverrides && typeof next.questionOverrides === "object") {
     const prefix = `${qKey}::`;
@@ -6203,6 +6623,30 @@ async function addManualQuestionFromForm() {
   render();
 }
 
+
+
+function selectManageExamItem(examId) {
+  if (!examId) return;
+  state.slotsExamId = String(examId);
+  state.importTargetExam = String(examId);
+  state.editingSlot = null;
+  state.editFormError = "";
+  render();
+}
+
+function selectManageExamSubject(subjId) {
+  if (!subjId) return;
+  state.manageSubjectFilter = subjId;
+  state.newExamSubjectId = subjId;
+  state.importTargetSubject = subjId;
+  const s = getSubjectById(subjId, true, true);
+  const exams = s && Array.isArray(s.exams) ? s.exams : [];
+  state.slotsExamId = exams[0] ? exams[0].id : "";
+  state.importTargetExam = state.slotsExamId;
+  state.editingSlot = null;
+  render();
+}
+
 function toggleCollapseSection(sectionKey) {
   if (!sectionKey || !(sectionKey in state)) return;
   state[sectionKey] = !state[sectionKey];
@@ -6819,9 +7263,12 @@ function renderExamPage() {
   const remSecStr = String(remainingSec % 60).padStart(2, "0");
   if (durationMinutes > 0 && remainingMs <= 0 && !state.examAutoSubmitting && !state.isGradingEssays && state.view === "exam") {
     state.examAutoSubmitting = true;
-    setTimeout(() => {
-      if (state.view === "exam") finishExam();
-    }, 50);
+    if (!window.__examAutoSubmitTimer) {
+      window.__examAutoSubmitTimer = setTimeout(() => {
+        window.__examAutoSubmitTimer = null;
+        if (state.view === "exam" && !state.isGradingEssays) finishExam();
+      }, 80);
+    }
   }
 
   return `
@@ -7293,72 +7740,147 @@ function renderManagePage() {
         ` : ""}
       </div>
 
-      <!-- 3. إضافة امتحان جديد وحذف الامتحانات -->
-      <div class="draft-card">
-        ${renderCollapseHeader("📝 إضافة امتحان جديد وإدارة الامتحانات", state.collapseAddExam, "collapseAddExam")}
+      <!-- 3. المركز الموحد لإدارة الامتحانات (كل شيء في مكان واحد بدون تكرار) -->
+      <div class="draft-card" style="border-color:#93c5fd;">
+        ${renderCollapseHeader("📝 إدارة الامتحانات (عرض • إضافة • تعديل • درجات • أسئلة)", state.collapseAddExam, "collapseAddExam")}
         ${!state.collapseAddExam ? `
-          <div style="margin-top:12px;">
-            <div class="form-grid">
-              <div class="field">
-                <label>المادة</label>
-                <select id="newExamSubjectSelect" style="width:100%;" onchange="state.newExamSubjectId = this.value;">
-                  ${subjects.map(s => `<option value="${escapeHTML(s.id)}" ${s.id === state.newExamSubjectId ? "selected" : ""}>${escapeHTML(s.emoji)} ${escapeHTML(s.title)}</option>`).join("")}
+          <div style="margin-top:14px;">
+            <!-- اختيار المادة: يحمّل كل امتحاناتها فورًا -->
+            <div style="background:var(--primary-soft); border:1.5px solid #93c5fd; border-radius:14px; padding:12px 14px; margin-bottom:14px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                <label style="font-size:13.5px; font-weight:800; color:var(--primary-text); margin:0;">
+                  📚 اختر المادة لتحميل كل امتحاناتها فورًا:
+                </label>
+                <select
+                  id="manageExamSubjectSelect"
+                  style="min-width:240px; flex:1; max-width:420px; font-weight:700;"
+                  onchange="selectManageExamSubject(this.value)"
+                >
+                  ${subjects.map(s => `<option value="${escapeHTML(s.id)}" ${filterSubj && s.id === filterSubj.id ? "selected" : ""}>${escapeHTML(s.emoji)} ${escapeHTML(s.title)} (${s.exams.length} امتحان)</option>`).join("")}
                 </select>
               </div>
-              <div class="field">
-                <label>اسم الامتحان الجديد</label>
-                <input id="newExamTitleInput" type="text" placeholder="مثال: امتحان الفصل الأول" value="${escapeHTML(state.newExamTitle)}" oninput="state.newExamTitle = this.value;">
-              </div>
-              <div class="field">
-                <label>المدة بالدقائق (0 = بدون وقت)</label>
-                <input type="number" min="0" value="${escapeHTML(state.newExamDuration)}" oninput="state.newExamDuration = this.value;">
-              </div>
-              <div class="field">
-                <label>حد عدد الأسئلة في المحاولة (0 = الكل)</label>
-                <input type="number" min="0" value="${escapeHTML(state.newExamQuestionLimit)}" oninput="state.newExamQuestionLimit = this.value;">
-              </div>
-              <div class="field">
-                <label>الدرجة الكلية للامتحان</label>
-                <input type="number" min="1" step="0.5" value="${escapeHTML(state.newExamTotalScore)}" oninput="state.newExamTotalScore = this.value;">
-              </div>
-              <div class="field">
-                <label>نسبة الموضوعي % (المقالي = الباقي)</label>
-                <input type="number" min="0" max="100" value="${escapeHTML(state.newExamObjectiveSharePct)}" oninput="state.newExamObjectiveSharePct = this.value;">
-              </div>
+              ${filterSubj ? `
+                <div style="font-size:12px; color:var(--muted); margin-top:6px;">
+                  المادة النشطة الآن: <strong style="color:var(--text-strong);">${escapeHTML(filterSubj.title)}</strong> — عدد الامتحانات المحمّلة: <strong>${filterSubj.exams.length}</strong>
+                </div>
+              ` : ""}
             </div>
-            <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:12px; cursor:pointer;">
-              <input type="checkbox" ${state.newExamHonorEnabled ? "checked" : ""} onchange="state.newExamHonorEnabled = this.checked;">
-              إرسال الدرجات المتميزة تلقائيًا لطلبات القائمة الشرفية
-            </label>
-            <button type="button" class="btn-success" style="width:auto; padding:9px 18px;" onclick="createNewExamInSubject()">إضافة الامتحان</button>
 
-            ${filterSubj ? `
-              <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border);">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
-                  <strong>امتحانات مادة: ${escapeHTML(filterSubj.title)}</strong>
-                  <select style="width:auto;" onchange="state.manageSubjectFilter = this.value; const s = getSubjectById(this.value, true, true); state.slotsExamId = s && s.exams[0] ? s.exams[0].id : ''; render();">
-                    ${subjects.map(s => `<option value="${escapeHTML(s.id)}" ${s.id === filterSubj.id ? "selected" : ""}>${escapeHTML(s.title)}</option>`).join("")}
+            <!-- تبويبات واضحة داخل نفس الخانة -->
+            <div class="mode-pills" role="tablist" style="margin-bottom:14px;">
+              <button
+                type="button"
+                role="tab"
+                aria-selected="${state.examManageTab !== "add" ? "true" : "false"}"
+                class="mode-pill ${state.examManageTab !== "add" ? "active" : ""}"
+                onclick="state.examManageTab = 'list'; render();"
+              >
+                📂 امتحانات المادة (${filterSubj ? filterSubj.exams.length : 0})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected="${state.examManageTab === "add" ? "true" : "false"}"
+                class="mode-pill ${state.examManageTab === "add" ? "active" : ""}"
+                onclick="state.examManageTab = 'add'; if (state.manageSubjectFilter) state.newExamSubjectId = state.manageSubjectFilter; render();"
+              >
+                ➕ إضافة امتحان جديد
+              </button>
+            </div>
+
+            ${state.examManageTab === "add" ? `
+              <!-- تبويب إضافة امتحان جديد (منظم بدون تكرار) -->
+              <div style="background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:14px;">
+                <div style="font-size:13.5px; font-weight:800; color:var(--sub-heading); margin-bottom:10px;">
+                  إنشاء امتحان جديد داخل مادة «${escapeHTML(filterSubj ? filterSubj.title : "")}»
+                </div>
+                <div class="form-grid">
+                  <div class="field">
+                    <label>المادة</label>
+                    <select id="newExamSubjectSelect" style="width:100%;" onchange="selectManageExamSubject(this.value)">
+                      ${subjects.map(s => `<option value="${escapeHTML(s.id)}" ${filterSubj && s.id === filterSubj.id ? "selected" : ""}>${escapeHTML(s.emoji)} ${escapeHTML(s.title)}</option>`).join("")}
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label>اسم الامتحان الجديد</label>
+                    <input id="newExamTitleInput" type="text" placeholder="مثال: امتحان الفصل الأول" value="${escapeHTML(state.newExamTitle)}" oninput="state.newExamTitle = this.value;">
+                  </div>
+                  <div class="field">
+                    <label>المدة بالدقائق (0 = بدون وقت)</label>
+                    <input type="number" min="0" value="${escapeHTML(state.newExamDuration)}" oninput="state.newExamDuration = this.value;">
+                  </div>
+                  <div class="field">
+                    <label>حد عدد الأسئلة في المحاولة (0 = الكل)</label>
+                    <input type="number" min="0" value="${escapeHTML(state.newExamQuestionLimit)}" oninput="state.newExamQuestionLimit = this.value;">
+                  </div>
+                </div>
+                <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:12px; cursor:pointer;">
+                  <input type="checkbox" ${state.newExamHonorEnabled ? "checked" : ""} onchange="state.newExamHonorEnabled = this.checked;">
+                  إرسال الدرجات المتميزة تلقائيًا لطلبات القائمة الشرفية
+                </label>
+                <div style="font-size:12px; color:var(--muted); margin-bottom:12px;">
+                  💡 بعد إنشاء الامتحان يمكنك ضبط الدرجة الكلية وتوزيعها (أو زر «درجة لكل سؤال») من تبويب «امتحانات المادة» بدون تكرار.
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn-success" style="width:auto; padding:9px 18px;" onclick="createNewExamInSubject()">حفظ وإضافة الامتحان</button>
+                  <button type="button" class="btn-secondary" style="width:auto; padding:9px 14px;" onclick="state.examManageTab = 'list'; render();">رجوع لقائمة الامتحانات</button>
+                </div>
+              </div>
+            ` : `
+              <!-- تبويب عرض وتعديل امتحانات المادة المختارة -->
+              ${filterSubj && filterSubj.exams.length > 1 ? `
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; padding:10px 12px; border-radius:12px; background:var(--surface); border:1px solid var(--border);">
+                  <label for="manageExamSwitchSelect" style="font-size:13px; font-weight:800; color:var(--sub-heading); margin:0;">⚡ تنقل سريع بين امتحانات المادة:</label>
+                  <select id="manageExamSwitchSelect" style="flex:1; min-width:220px; font-weight:700;" onchange="selectManageExamItem(this.value)">
+                    ${filterSubj.exams.map(ex => {
+                      const fc = ex.questions.filter(q => !q.__isEmptySlot).length;
+                      return `<option value="${escapeHTML(ex.id)}" ${activeExam && activeExam.id === ex.id ? "selected" : ""}>${escapeHTML(ex.title)} (${fc} سؤال)</option>`;
+                    }).join("")}
                   </select>
                 </div>
-                ${filterSubj.exams.length === 0 ? `<div class="empty-msg">لا توجد امتحانات في هذه المادة بعد.</div>` : filterSubj.exams.map(ex => {
-                  const filledCount = ex.questions.filter(q => !q.__isEmptySlot).length;
-                  return `
-                    <div class="slot-row">
-                      <div>
-                        <strong>${escapeHTML(ex.title)}</strong>
-                        <span class="badge" style="margin-right:6px;">(${filledCount}${getExamConfiguredLimit(ex) > 0 ? `/${getExamConfiguredLimit(ex)}` : ""} سؤال)</span>
-                        ${ex.durationMinutes ? `<span class="badge" style="margin-right:4px;">⏱ ${ex.durationMinutes} د</span>` : ""}
+              ` : ""}
+              ${!filterSubj || filterSubj.exams.length === 0 ? `
+                <div class="empty-msg">
+                  لا توجد امتحانات في مادة «${escapeHTML(filterSubj ? filterSubj.title : "")}» حتى الآن.<br>
+                  اضغط على تبويب <strong>«➕ إضافة امتحان جديد»</strong> بالأعلى لإضافة أول امتحان.
+                </div>
+              ` : `
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                  ${filterSubj.exams.map(ex => {
+                    const filledCount = ex.questions.filter(q => !q.__isEmptySlot).length;
+                    const isSelected = activeExam && activeExam.id === ex.id;
+                    return `
+                      <div class="slot-row" style="${isSelected ? "border:1.5px solid var(--primary); background:var(--primary-soft);" : ""}">
+                        <div>
+                          <strong style="color:var(--text-strong);">${escapeHTML(ex.title)}</strong>
+                          <span class="badge" style="margin-right:6px;">${filledCount}${getExamConfiguredLimit(ex) > 0 ? `/${getExamConfiguredLimit(ex)}` : ""} سؤال</span>
+                          ${ex.durationMinutes ? `<span class="badge" style="margin-right:4px;">⏱ ${ex.durationMinutes} د</span>` : ""}
+                        </div>
+                        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                          <button
+                            type="button"
+                            class="${isSelected ? "" : "btn-secondary"}"
+                            style="width:auto; padding:5px 12px; font-size:12px;"
+                            onclick="selectManageExamItem('${escapeHTML(ex.id)}')"
+                          >
+                            ${isSelected ? "✓ مفتوح للتعديل" : "✏️ تعديل / الدرجات"}
+                          </button>
+                          <button
+                            type="button"
+                            class="btn-danger-outline"
+                            style="width:auto; padding:5px 12px; font-size:12px;"
+                            onclick="deleteExamFromSubject('${escapeHTML(filterSubj.id)}', '${escapeHTML(ex.id)}', '${escapeHTML(ex.title)}')"
+                          >
+                            🗑️ حذف
+                          </button>
+                        </div>
                       </div>
-                      <div style="display:flex; gap:6px;">
-                        <button type="button" class="btn-secondary" style="width:auto; padding:5px 12px; font-size:12px;" onclick="state.slotsExamId = '${escapeHTML(ex.id)}'; render();">إعداد الدرجات</button>
-                        <button type="button" class="btn-danger-outline" style="width:auto; padding:5px 12px; font-size:12px;" onclick="deleteExamFromSubject('${escapeHTML(filterSubj.id)}', '${escapeHTML(ex.id)}', '${escapeHTML(ex.title)}')">حذف</button>
-                      </div>
-                    </div>
-                  `;
-                }).join("")}
+                    `;
+                  }).join("")}
+                </div>
                 ${activeExam ? renderExamGradingPanel(filterSubj, activeExam) : ""}
-              </div>
-            ` : ""}
+              `}
+            `}
           </div>
         ` : ""}
       </div>
@@ -7912,6 +8434,8 @@ Object.assign(window, {
   switchImportTab,
   updateBankResultsDOM,
   toggleCollapseSection,
+  selectManageExamSubject,
+  selectManageExamItem,
   toggleOnlineDrawer,
   closeOnlineDrawer,
   dismissHonorBanner,
@@ -7939,6 +8463,12 @@ Object.assign(window, {
   createNewExamInSubject,
   deleteExamFromSubject,
   saveExamGradingConfig,
+  setExamScoreOnePointPerQuestion,
+  saveExamMetadataEdit,
+  deleteQuestionFromExam,
+  startEditingExamQuestion,
+  cancelEditingExamQuestion,
+  saveEditedExamQuestion,
   saveWelcomeMessage,
   exportPlatformData,
   handleImportData,
