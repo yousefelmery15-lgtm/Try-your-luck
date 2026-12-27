@@ -1563,7 +1563,8 @@ import {
   getDoc,
   setDoc,
   collection,
-  onSnapshot
+  onSnapshot,
+  runTransaction
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   getAuth,
@@ -1764,6 +1765,7 @@ const visitorLogsDocRef = doc(db, "platform", "visitor_logs_v1");
 const suggestionsDocRef = doc(db, "platform", "suggestions_v1");
 const honorRollDocRef = doc(db, "platform", "honor_roll_v1");
 const videoViewsDocRef = doc(db, "platform", "video_views_v1");
+const examEntryStatsDocRef = doc(db, "platform", "exam_entry_stats_v1");
 
 let confirmModalResolver = null;
 let confirmModalTriggerEl = null;
@@ -1968,6 +1970,8 @@ function normalizeVideoViewsMap(raw) {
 }
 
 let videoViewsMap = normalizeVideoViewsMap(readJsonStorage(VIDEO_VIEWS_CACHE_KEY, {}));
+let examEntryStats = { exams: {}, totalUniqueUsers: [] };
+let examEntryStatsUnsubscribe = null;
 
 function saveVideoViewsCache(mapObj) {
   videoViewsMap = normalizeVideoViewsMap(mapObj);
@@ -2653,11 +2657,134 @@ function updateFloatingBotUI() {
   }
 }
 
+
+function getWelcomeMessageConfig() {
+  const saved = catalogData && catalogData.welcomeMessage;
+  return {
+    text: String(saved?.text || YOUSSEF_WELCOME_BODY),
+    author: String(saved?.author || YOUSSEF_WELCOME_AUTHOR)
+  };
+}
+
+async function saveWelcomeMessage() {
+  if (!isAdmin()) return;
+  const textValue = String(document.getElementById("welcomeMessageTextInput")?.value || "").trim();
+  const authorValue = String(document.getElementById("welcomeMessageAuthorInput")?.value || "").trim();
+  if (!textValue) {
+    state.manageMsg = "اكتب نص رسالة الترحيب أولاً.";
+    render();
+    return;
+  }
+  const next = JSON.parse(JSON.stringify(catalogData));
+  next.welcomeMessage = { text: textValue, author: authorValue || YOUSSEF_WELCOME_AUTHOR };
+  await persistCatalog(next);
+  state.manageMsg = "تم حفظ رسالة الترحيب الجديدة.";
+  render();
+}
+
+function normalizeExamEntryStats(raw) {
+  const source = raw && typeof raw === "object" ? raw : {};
+  const exams = {};
+  Object.entries(source.exams || {}).forEach(([key, value]) => {
+    const users = Array.isArray(value?.users) ? value.users : [];
+    exams[key] = {
+      subjectId: String(value?.subjectId || ""),
+      examId: String(value?.examId || ""),
+      subjectTitle: String(value?.subjectTitle || ""),
+      examTitle: String(value?.examTitle || ""),
+      users
+    };
+  });
+  return {
+    exams,
+    totalUniqueUsers: Array.isArray(source.totalUniqueUsers) ? source.totalUniqueUsers : []
+  };
+}
+
+async function recordExamEntry(subjectId, exam) {
+  if (!subjectId || !exam?.id || !getUserName()) return;
+  const deviceId = getDeviceId();
+  const user = { deviceId, name: getUserName(), enteredAt: new Date().toISOString() };
+  const key = `${subjectId}::${exam.id}`;
+  try {
+    await runTransaction(db, async (transaction) => {
+      const snap = await transaction.get(examEntryStatsDocRef);
+      const data = normalizeExamEntryStats(snap.exists() ? snap.data() : {});
+      if (!data.exams[key]) {
+        const subject = getSubjectsData(true, true).find(x => x.id === subjectId);
+        data.exams[key] = {
+          subjectId,
+          examId: exam.id,
+          subjectTitle: subject?.title || subjectId,
+          examTitle: exam.title || exam.id,
+          users: []
+        };
+      }
+      if (!data.exams[key].users.some(x => x.deviceId === deviceId)) {
+        data.exams[key].users.push(user);
+      }
+      if (!data.totalUniqueUsers.some(x => x.deviceId === deviceId)) {
+        data.totalUniqueUsers.push({ deviceId, name: user.name, enteredAt: user.enteredAt });
+      }
+      transaction.set(examEntryStatsDocRef, data);
+    });
+  } catch (err) {
+    console.warn("تعذر تسجيل دخول الامتحان في الإحصائيات السحابية:", err);
+  }
+}
+
+function ensureExamEntryStatsListener() {
+  if (!isAdmin() || examEntryStatsUnsubscribe) return;
+  examEntryStatsUnsubscribe = onSnapshot(examEntryStatsDocRef, (snap) => {
+    examEntryStats = normalizeExamEntryStats(snap.exists() ? snap.data() : {});
+    if (state.view === "manage") render();
+  }, () => {});
+}
+
+function renderExamEntryStatsPanel(subjects) {
+  if (!isAdmin()) return "";
+  const exams = Object.values(examEntryStats.exams || {});
+  const totalUnique = (examEntryStats.totalUniqueUsers || []).length;
+  const totalEntries = exams.reduce((sum, item) => sum + (item.users || []).length, 0);
+  const rows = [];
+  (subjects || []).forEach(subject => {
+    (subject.exams || []).forEach(exam => {
+      const key = `${subject.id}::${exam.id}`;
+      const found = examEntryStats.exams[key];
+      rows.push({
+        subjectTitle: subject.title,
+        examTitle: exam.title,
+        count: found && Array.isArray(found.users) ? found.users.length : 0
+      });
+    });
+  });
+  return `
+    <div class="draft-card">
+      <div style="font-weight:800; color:var(--heading); margin-bottom:12px;">📊 إحصائيات دخول الامتحانات (للمدير فقط)</div>
+      <div class="grading-stats-grid">
+        <div class="grading-stat-card"><div class="k">مستخدمون فريدون دخلوا امتحانًا</div><div class="v">${totalUnique}</div></div>
+        <div class="grading-stat-card"><div class="k">إجمالي دخول المستخدمين للامتحانات</div><div class="v">${totalEntries}</div></div>
+        <div class="grading-stat-card"><div class="k">امتحانات تم دخولها</div><div class="v">${exams.filter(x => (x.users || []).length).length}</div></div>
+      </div>
+      <div style="margin-top:14px;">
+        ${rows.length ? rows.map(item => `
+          <div class="slot-row">
+            <div><strong>${escapeHTML(item.subjectTitle)}</strong><div style="font-size:12px;color:var(--muted);">${escapeHTML(item.examTitle)}</div></div>
+            <span class="badge">${item.count} مستخدم</span>
+          </div>
+        `).join("") : `<div class="empty-msg">لا توجد امتحانات مسجلة حاليًا.</div>`}
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);line-height:1.7;margin-top:8px;">يُحسب كل جهاز مرة واحدة لكل امتحان، حتى لو أعاد المستخدم دخول الامتحان. ويلزم اتصال الإنترنت لتسجيل الإحصائية.</div>
+    </div>
+  `;
+}
+
 function defaultCatalogData() {
   return {
     adminDeviceId: "",
     adminUid: "",
     announcement: null,
+    welcomeMessage: { text: YOUSSEF_WELCOME_BODY, author: YOUSSEF_WELCOME_AUTHOR },
     subjectOverrides: {},
     extraSubjects: [],
     extraExams: {},
@@ -3725,15 +3852,16 @@ function clearGreetingTimer() {
 
 function skipGreeting() {
   clearGreetingTimer();
-  state.greetingTypedBody = YOUSSEF_WELCOME_BODY;
-  state.greetingTypedAuthor = YOUSSEF_WELCOME_AUTHOR;
+  const welcome = getWelcomeMessageConfig();
+  state.greetingTypedBody = welcome.text;
+  state.greetingTypedAuthor = welcome.author;
   state.greetingDone = true;
-  state.view = state.nextViewAfterGreeting || "home";
   render();
 }
 
 function startGreetingTypewriter(userName, targetView) {
   clearGreetingTimer();
+  const welcome = getWelcomeMessageConfig();
   state.view = "greeting";
   state.greetingName = userName;
   state.nextViewAfterGreeting = targetView;
@@ -3742,8 +3870,8 @@ function startGreetingTypewriter(userName, targetView) {
   state.greetingDone = false;
   render();
 
-  const bodyText = YOUSSEF_WELCOME_BODY;
-  const authorText = YOUSSEF_WELCOME_AUTHOR;
+  const bodyText = welcome.text;
+  const authorText = welcome.author;
   let bPos = 0;
   let aPos = 0;
 
@@ -3752,36 +3880,33 @@ function startGreetingTypewriter(userName, targetView) {
       bPos++;
       state.greetingTypedBody = bodyText.slice(0, bPos);
       const bodyEl = document.getElementById("greetingBodyText");
-      if (bodyEl) {
-        bodyEl.innerHTML = `${escapeHTML(state.greetingTypedBody)}<span class="type-cursor"></span>`;
-      }
+      if (bodyEl) bodyEl.innerHTML = `${escapeHTML(state.greetingTypedBody)}<span class="type-cursor"></span>`;
       return;
     }
-
     const bodyEl = document.getElementById("greetingBodyText");
     if (bodyEl) bodyEl.textContent = bodyText;
-
     if (aPos < authorText.length) {
       aPos++;
       state.greetingTypedAuthor = authorText.slice(0, aPos);
       const authorEl = document.getElementById("greetingAuthorText");
-      if (authorEl) {
-        authorEl.innerHTML = `${escapeHTML(state.greetingTypedAuthor)}<span class="type-cursor"></span>`;
-      }
+      if (authorEl) authorEl.innerHTML = `${escapeHTML(state.greetingTypedAuthor)}<span class="type-cursor"></span>`;
       return;
     }
-
     clearGreetingTimer();
     greetingTimerId = null;
     state.greetingDone = true;
     const authorEl = document.getElementById("greetingAuthorText");
     const contBtn = document.getElementById("greetingContinueBtn");
     if (authorEl) authorEl.textContent = authorText;
-    if (contBtn) contBtn.disabled = false;
+    if (contBtn) {
+      contBtn.disabled = false;
+      contBtn.textContent = "دخول المنصة وابدأ الحل";
+    }
   }, 34);
 }
 
 function continueFromGreeting() {
+  if (!state.greetingDone) return;
   clearGreetingTimer();
   state.view = state.nextViewAfterGreeting || "home";
   render();
@@ -3825,6 +3950,7 @@ async function submitAdminLogin() {
     state.adminPasswordInput = "";
     ensureAdminPresenceListener();
     ensureVideoViewsListener();
+    ensureExamEntryStatsListener();
     await sendOnlineHeartbeat();
     state.view = "manage";
     state.manageMsg = "تم تسجيل الدخول بحساب الإدارة بنجاح.";
@@ -3841,6 +3967,7 @@ async function logoutAdmin() {
     await signOut(auth);
   } catch {}
   currentAuthUser = null;
+  if (examEntryStatsUnsubscribe) { examEntryStatsUnsubscribe(); examEntryStatsUnsubscribe = null; }
   ensureAdminPresenceListener();
   ensureVideoViewsListener();
   if (state.view === "manage" || state.view === "import" || state.view === "adminAuth") {
@@ -4403,6 +4530,7 @@ function startExam(subjectId, examId) {
   }
   const exam = getExamById(subjectId, examId, false);
   if (!exam || !exam.questions.length) return;
+  recordExamEntry(subjectId, exam);
   clearActiveExamDraft();
   state.view = "exam";
   state.subjectId = subjectId;
@@ -6122,15 +6250,17 @@ function renderGreetingScreen() {
     <div class="greeting-toast-card">
       <div class="greeting-top-row">
         <div class="greeting-badge">🎉 رسالة ترحيب — أهلاً بك يا ${escapeHTML(state.greetingName)}</div>
-        <button
-          id="skipGreetingBtn"
-          type="button"
-          class="btn-secondary"
-          style="width:auto; padding:6px 14px; font-size:12.5px;"
-          onclick="skipGreeting()"
-        >
-          تخطي (Skip) ⏭
-        </button>
+        ${!state.greetingDone ? `
+          <button
+            id="skipGreetingBtn"
+            type="button"
+            class="btn-secondary"
+            style="width:auto; padding:6px 14px; font-size:12.5px;"
+            onclick="skipGreeting()"
+          >
+            عرض الرسالة كاملة ⏭
+          </button>
+        ` : ""}
       </div>
       <div id="greetingBodyText" class="greeting-body">${escapeHTML(state.greetingTypedBody)}${!state.greetingTypedAuthor ? '<span class="type-cursor"></span>' : ""}</div>
       <div id="greetingAuthorText" class="greeting-author">${escapeHTML(state.greetingTypedAuthor)}${state.greetingTypedAuthor && !state.greetingDone ? '<span class="type-cursor"></span>' : ""}</div>
@@ -7105,7 +7235,25 @@ function renderManagePage() {
         ` : ""}
       </div>
 
-      <!-- 2. إدارة القائمة الشرفية (طلبات الانتظار + الأسماء المعتمدة) -->
+      <!-- 2. تعديل رسالة الترحيب -->
+      <div class="draft-card">
+        ${renderCollapseHeader("🎉 تعديل رسالة الترحيب عند دخول المنصة", state.collapseWelcomeMessage, "collapseWelcomeMessage")}
+        ${!state.collapseWelcomeMessage ? `
+          <div style="margin-top:12px;">
+            <div class="field">
+              <label>نص رسالة الترحيب</label>
+              <textarea id="welcomeMessageTextInput" placeholder="اكتب رسالة الترحيب التي تظهر للمستخدم عند الدخول...">${escapeHTML(getWelcomeMessageConfig().text)}</textarea>
+            </div>
+            <div class="field">
+              <label>اسم أو توقيع أسفل الرسالة</label>
+              <input id="welcomeMessageAuthorInput" type="text" value="${escapeHTML(getWelcomeMessageConfig().author)}" placeholder="مثال: إعداد يوسف">
+            </div>
+            <button type="button" class="btn-success" style="width:auto;padding:8px 16px;" onclick="saveWelcomeMessage()">حفظ رسالة الترحيب</button>
+          </div>
+        ` : ""}
+      </div>
+
+      <!-- 3. إدارة القائمة الشرفية (طلبات الانتظار + الأسماء المعتمدة) -->
       <div class="draft-card">
         ${renderCollapseHeader(`🏅 إدارة القائمة الشرفية (انتظار: ${pendingHonorRequests.length} • معتمد: ${activeHonor.length})`, state.collapseHonorAdmin, "collapseHonorAdmin")}
         ${!state.collapseHonorAdmin ? `
@@ -7368,6 +7516,8 @@ function renderManagePage() {
           </div>
         ` : ""}
       </div>
+
+      ${renderExamEntryStatsPanel(subjects)}
 
       <!-- 7. سجل الداخلين وصندوق الاقتراحات -->
       <div class="draft-card">
@@ -7789,6 +7939,7 @@ Object.assign(window, {
   createNewExamInSubject,
   deleteExamFromSubject,
   saveExamGradingConfig,
+  saveWelcomeMessage,
   exportPlatformData,
   handleImportData,
   importQuickExamCode,
@@ -7821,6 +7972,7 @@ onAuthStateChanged(auth, (user) => {
   authReady = true;
   ensureAdminPresenceListener();
   ensureVideoViewsListener();
+  ensureExamEntryStatsListener();
   if (getUserName()) {
     sendOnlineHeartbeat();
   }
