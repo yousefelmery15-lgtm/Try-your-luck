@@ -3318,29 +3318,26 @@ function isCatalogStructurallyDifferent(a, b) {
 
 async function persistCatalog(nextCatalog) {
   const merged = mergeSeededQuestionsIntoCatalog(nextCatalog);
-  if (isAdmin()) {
-    catalogData = merged;
-    invalidateSubjectsCache();
-    writeCatalogCache(catalogData);
-    setSyncBadge("جاري الحفظ...");
+  if (!isAdmin()) return false;
+
+  catalogData = merged;
+  invalidateSubjectsCache();
+  writeCatalogCache(catalogData);
+  setSyncBadge("جاري الحفظ...");
+
+  try {
+    await setDoc(catalogDocRef, catalogData, { merge: false });
     try {
-      await setDoc(catalogDocRef, catalogData, { merge: false });
-      try {
-        await setDoc(visitorLogsDocRef, { items: catalogData.visitorLogs || [] }, { merge: true });
-        await setDoc(suggestionsDocRef, { items: catalogData.suggestions || [] }, { merge: true });
-      } catch {}
-      setSyncBadge("متصل بالسحابة ✓");
-    } catch (err) {
-      console.error("Firestore save error:", err);
-      setSyncBadge("محلي (تحقق من القواعد)");
-    }
-  } else {
-    catalogData = {
-      ...catalogData,
-      visitorLogs: merged.visitorLogs,
-      suggestions: merged.suggestions
-    };
-    writeCatalogCache(catalogData);
+      await setDoc(visitorLogsDocRef, { items: catalogData.visitorLogs || [] }, { merge: true });
+      await setDoc(suggestionsDocRef, { items: catalogData.suggestions || [] }, { merge: true });
+    } catch {}
+    setSyncBadge("متصل بالسحابة ✓");
+    return true;
+  } catch (err) {
+    console.error("Firestore save error:", err);
+    setSyncBadge("فشل الحفظ ❌");
+    state.manageMsg = `تعذر الحفظ على السحابة (${err?.code || err?.message || "تحقق من Firestore Rules"}).`;
+    return false;
   }
 }
 
@@ -5500,20 +5497,36 @@ function handleSelectEditSubject(subjId) {
 
 async function saveEditedSubject() {
   if (!isAdmin()) return;
-  if (!state.editSubjectId || !state.editTitle.trim()) {
-    state.manageMsg = "اكتب اسم المادة أولاً.";
+
+  const subjId = (state.editSubjectId || state.manageSubjectFilter || "").trim();
+  const title = ((document.getElementById("editSubjTitleInput")?.value ?? state.editTitle) || "").trim();
+  const emoji = ((document.getElementById("editSubjEmojiInput")?.value ?? state.editEmoji) || "📘").trim() || "📘";
+  const desc = ((document.getElementById("editSubjDescInput")?.value ?? state.editDesc) || "").trim();
+
+  if (!subjId || !title) {
+    state.manageMsg = "اختر المادة واكتب اسمها أولاً.";
     render();
     return;
   }
+
+  state.editSubjectId = subjId;
+  state.editTitle = title;
+  state.editEmoji = emoji;
+  state.editDesc = desc;
+
   const next = JSON.parse(JSON.stringify(catalogData));
-  next.subjectOverrides[state.editSubjectId] = {
-    ...(next.subjectOverrides[state.editSubjectId] || {}),
-    title: state.editTitle.trim(),
-    emoji: state.editEmoji.trim() || "📘",
-    desc: state.editDesc.trim()
+  if (!next.subjectOverrides || typeof next.subjectOverrides !== "object") next.subjectOverrides = {};
+  next.subjectOverrides[subjId] = {
+    ...(next.subjectOverrides[subjId] || {}),
+    title,
+    emoji,
+    desc
   };
-  await persistCatalog(next);
-  state.manageMsg = "تم حفظ تعديلات المادة بنجاح.";
+
+  const saved = await persistCatalog(next);
+  if (saved) {
+    state.manageMsg = `تم حفظ تعديلات مادة «${title}» بنجاح.`;
+  }
   render();
 }
 
@@ -5563,13 +5576,26 @@ async function createNewSubject() {
   render();
 }
 
+let isSavingCatalog = false;
+
 async function createNewExamInSubject() {
-  if (!isAdmin()) return;
+  if (!auth.currentUser || !isAdmin()) {
+    state.manageMsg = "يجب تسجيل الدخول بحساب الإدارة أولاً لإضافة امتحان.";
+    state.view = "adminAuth";
+    render();
+    return;
+  }
+
+  if (isSavingCatalog) return;
 
   const subjSelect = document.getElementById("newExamSubjectSelect");
   const titleInput = document.getElementById("newExamTitleInput");
 
-  const subjId = ((subjSelect ? subjSelect.value : state.newExamSubjectId) || "").trim();
+  const subjId = (
+    (subjSelect ? subjSelect.value : state.newExamSubjectId) ||
+    state.manageSubjectFilter ||
+    ""
+  ).trim();
   const title = ((titleInput ? titleInput.value : state.newExamTitle) || "").trim();
 
   if (!subjId || !title) {
@@ -5585,6 +5611,7 @@ async function createNewExamInSubject() {
 
   const durationMinutes = Math.max(0, Number(state.newExamDuration || 0) || 0);
   const questionLimit = Math.max(0, Number(state.newExamQuestionLimit || 0) || 0);
+
   next.extraExams[subjId].push({
     id: examId,
     title,
@@ -5594,7 +5621,10 @@ async function createNewExamInSubject() {
     questionCapacity: questionLimit || 0,
     questionLimit: questionLimit || 0
   });
-  if (!next.examGradingConfigs || typeof next.examGradingConfigs !== "object") next.examGradingConfigs = {};
+
+  if (!next.examGradingConfigs || typeof next.examGradingConfigs !== "object") {
+    next.examGradingConfigs = {};
+  }
   next.examGradingConfigs[`${subjId}::${examId}`] = {
     totalScore: Math.max(1, Number(state.newExamTotalScore || 20) || 20),
     scoringMode: "percentage",
@@ -5604,24 +5634,31 @@ async function createNewExamInSubject() {
   };
 
   state.newExamSubjectId = subjId;
+  state.manageSubjectFilter = subjId;
   state.newExamTitle = "";
   state.newExamDuration = "0";
   state.newExamQuestionLimit = "0";
   state.newExamTotalScore = "20";
   state.newExamObjectiveSharePct = "60";
   state.newExamHonorEnabled = true;
-  state.manageSubjectFilter = subjId;
   state.slotsExamId = examId;
   state.examManageTab = "list";
   state.importTargetSubject = subjId;
   state.importTargetExam = examId;
   state.manageMsg = `جاري حفظ الامتحان «${title}»...`;
+
+  isSavingCatalog = true;
   render();
 
-  await persistCatalog(next);
-  const syncText = document.getElementById("syncStatus")?.textContent || "تم الحفظ";
-  state.manageMsg = `تمت إضافة الامتحان «${title}» (${syncText}). يمكنك الآن إضافة أسئلة له.`;
-  render();
+  try {
+    const saved = await persistCatalog(next);
+    if (saved) {
+      state.manageMsg = `تمت إضافة الامتحان «${title}» وحفظه على السحابة بنجاح.`;
+    }
+  } finally {
+    isSavingCatalog = false;
+    render();
+  }
 }
 
 async function deleteExamFromSubject(subjectId, examId, examTitle = "") {
