@@ -5579,27 +5579,35 @@ async function createNewSubject() {
 let isSavingCatalog = false;
 
 async function createNewExamInSubject() {
-  if (!auth.currentUser || !isAdmin()) {
-    state.manageMsg = "يجب تسجيل الدخول بحساب الإدارة أولاً لإضافة امتحان.";
+  if (!isAdmin()) {
+    state.manageMsg = "سجّل الدخول بحساب الإدارة أولاً لإضافة امتحان.";
     state.view = "adminAuth";
     render();
     return;
   }
-
-  if (isSavingCatalog) return;
+  if (isSavingCatalog) {
+    state.manageMsg = "جارٍ تنفيذ عملية حفظ أخرى، انتظر لحظة.";
+    render();
+    return;
+  }
 
   const subjSelect = document.getElementById("newExamSubjectSelect");
   const titleInput = document.getElementById("newExamTitleInput");
+  const subjId = String((subjSelect?.value || state.newExamSubjectId || state.manageSubjectFilter || "")).trim();
+  const title = String((titleInput?.value || state.newExamTitle || "")).trim();
 
-  const subjId = (
-    (subjSelect ? subjSelect.value : state.newExamSubjectId) ||
-    state.manageSubjectFilter ||
-    ""
-  ).trim();
-  const title = ((titleInput ? titleInput.value : state.newExamTitle) || "").trim();
-
-  if (!subjId || !title) {
-    state.manageMsg = "اختر المادة واكتب اسم الامتحان الجديد أولاً.";
+  if (!subjId) {
+    state.manageMsg = "اختار المادة التي تريد إضافة الامتحان إليها.";
+    render();
+    return;
+  }
+  if (!title) {
+    state.manageMsg = "اكتب اسم الامتحان أولاً.";
+    titleInput?.focus();
+    return;
+  }
+  if (!getSubjectById(subjId, true, true)) {
+    state.manageMsg = "المادة المختارة غير موجودة. حدّث الصفحة ثم حاول مرة أخرى.";
     render();
     return;
   }
@@ -5608,23 +5616,15 @@ async function createNewExamInSubject() {
   const next = JSON.parse(JSON.stringify(catalogData));
   if (!next.extraExams || typeof next.extraExams !== "object") next.extraExams = {};
   if (!Array.isArray(next.extraExams[subjId])) next.extraExams[subjId] = [];
-
   const durationMinutes = Math.max(0, Number(state.newExamDuration || 0) || 0);
   const questionLimit = Math.max(0, Number(state.newExamQuestionLimit || 0) || 0);
 
   next.extraExams[subjId].push({
-    id: examId,
-    title,
-    questions: [],
-    durationMinutes,
+    id: examId, title, questions: [], durationMinutes,
     honorEnabled: !!state.newExamHonorEnabled,
-    questionCapacity: questionLimit || 0,
-    questionLimit: questionLimit || 0
+    questionCapacity: questionLimit, questionLimit
   });
-
-  if (!next.examGradingConfigs || typeof next.examGradingConfigs !== "object") {
-    next.examGradingConfigs = {};
-  }
+  if (!next.examGradingConfigs || typeof next.examGradingConfigs !== "object") next.examGradingConfigs = {};
   next.examGradingConfigs[`${subjId}::${examId}`] = {
     totalScore: Math.max(1, Number(state.newExamTotalScore || 20) || 20),
     scoringMode: "percentage",
@@ -5633,28 +5633,31 @@ async function createNewExamInSubject() {
     questionWeights: {}
   };
 
+  isSavingCatalog = true;
   state.newExamSubjectId = subjId;
   state.manageSubjectFilter = subjId;
-  state.newExamTitle = "";
-  state.newExamDuration = "0";
-  state.newExamQuestionLimit = "0";
-  state.newExamTotalScore = "20";
-  state.newExamObjectiveSharePct = "60";
-  state.newExamHonorEnabled = true;
   state.slotsExamId = examId;
-  state.examManageTab = "list";
   state.importTargetSubject = subjId;
   state.importTargetExam = examId;
   state.manageMsg = `جاري حفظ الامتحان «${title}»...`;
-
-  isSavingCatalog = true;
   render();
 
   try {
     const saved = await persistCatalog(next);
     if (saved) {
-      state.manageMsg = `تمت إضافة الامتحان «${title}» وحفظه على السحابة بنجاح.`;
+      state.newExamTitle = "";
+      state.examManageTab = "list";
+      state.manageMsg = `تمت إضافة الامتحان «${title}» وحفظه بنجاح. يمكنك الآن إضافة الأسئلة.`;
+    } else {
+      state.examManageTab = "add";
+      state.newExamTitle = title;
+      state.manageMsg = "لم يتم حفظ الامتحان. راجع حالة الاتصال بالسحابة وصلاحيات Firestore ثم حاول مرة أخرى.";
     }
+  } catch (err) {
+    console.error("createNewExamInSubject error:", err);
+    state.examManageTab = "add";
+    state.newExamTitle = title;
+    state.manageMsg = `حدث خطأ أثناء إضافة الامتحان: ${err?.message || "خطأ غير معروف"}`;
   } finally {
     isSavingCatalog = false;
     render();
@@ -6669,6 +6672,22 @@ function selectManageExamItem(examId) {
   state.editingSlot = null;
   state.editFormError = "";
   render();
+}
+
+function openAddExamForm() {
+  if (!isAdmin()) {
+    state.manageMsg = "سجّل الدخول بحساب الإدارة أولاً لإضافة امتحان.";
+    state.view = "adminAuth";
+    render();
+    return;
+  }
+  const selectedId = state.manageSubjectFilter || state.newExamSubjectId || "";
+  state.newExamSubjectId = selectedId;
+  state.newExamTitle = "";
+  state.examManageTab = "add";
+  state.manageMsg = "";
+  render();
+  setTimeout(() => document.getElementById("newExamTitleInput")?.focus(), 0);
 }
 
 function selectManageExamSubject(subjId) {
@@ -7819,7 +7838,7 @@ function renderManagePage() {
                 role="tab"
                 aria-selected="${state.examManageTab === "add" ? "true" : "false"}"
                 class="mode-pill ${state.examManageTab === "add" ? "active" : ""}"
-                onclick="state.examManageTab = 'add'; if (state.manageSubjectFilter) state.newExamSubjectId = state.manageSubjectFilter; render();"
+                onclick="openAddExamForm()"
               >
                 ➕ إضافة امتحان جديد
               </button>
@@ -8497,6 +8516,7 @@ Object.assign(window, {
   handleSelectEditSubject,
   saveEditedSubject,
   createNewSubject,
+  openAddExamForm,
   createNewExamInSubject,
   deleteExamFromSubject,
   saveExamGradingConfig,
