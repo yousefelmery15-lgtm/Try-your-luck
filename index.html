@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#2563eb">
+<meta name="theme-color" content="#0f766e">
 <title>جرب حظك قبل الامتحان 🙂</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,37 +14,39 @@
 
 <style>
 :root {
-  --bg: #f3f6fc;
-  --surface: #ffffff;
-  --surface-alt: #fafcff;
-  --text: #172554;
+  --bg: #f1f5f9;
+  --surface: rgba(255, 255, 255, 0.88);
+  --surface-alt: rgba(240, 253, 250, 0.76);
+  --text: #1e293b;
   --text-strong: #0f172a;
-  --muted: #64748b;
-  --border: #e2e8f0;
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --primary-soft: #eff6ff;
-  --primary-text: #1d4ed8;
-  --heading: #1e40af;
-  --sub-heading: #1e3a8a;
-  --shadow: 0 3px 12px #0000000a;
+  --muted: #475569;
+  --border: rgba(15, 118, 110, 0.22);
+  --gold-glow: rgba(13, 148, 136, 0.18);
+  --primary: #0f766e;
+  --primary-hover: #115e59;
+  --primary-soft: #ccfbf1;
+  --primary-text: #115e59;
+  --heading: #0f766e;
+  --sub-heading: #134e4a;
+  --shadow: 0 10px 30px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 body.dark {
-  --bg: #0b1120;
-  --surface: #111827;
-  --surface-alt: #162033;
-  --text: #e2e8f0;
+  --bg: #081214;
+  --surface: rgba(14, 29, 33, 0.88);
+  --surface-alt: rgba(20, 41, 46, 0.82);
+  --text: #e2f1f0;
   --text-strong: #f8fafc;
-  --muted: #94a3b8;
-  --border: #263349;
-  --primary: #3b82f6;
-  --primary-hover: #2563eb;
-  --primary-soft: #172554;
-  --primary-text: #93c5fd;
-  --heading: #93c5fd;
-  --sub-heading: #bfdbfe;
-  --shadow: 0 4px 16px #00000040;
+  --muted: #94b3b0;
+  --border: rgba(45, 212, 191, 0.22);
+  --gold-glow: rgba(45, 212, 191, 0.14);
+  --primary: #14b8a6;
+  --primary-hover: #2dd4bf;
+  --primary-soft: rgba(20, 184, 166, 0.16);
+  --primary-text: #5eead4;
+  --heading: #5eead4;
+  --sub-heading: #99f6e4;
+  --shadow: 0 14px 36px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(153, 246, 228, 0.1);
 }
 
 * {
@@ -58,6 +60,60 @@ body {
   background: var(--bg);
   color: var(--text);
   transition: background-color .2s, color .2s;
+}
+
+
+body {
+  background:
+    radial-gradient(circle at 12% 8%, rgba(20, 184, 166, 0.14), transparent 42%),
+    radial-gradient(circle at 88% 18%, rgba(15, 118, 110, 0.10), transparent 45%),
+    var(--bg);
+  color: var(--text);
+  transition: background-color .25s, color .25s;
+}
+body.dark {
+  background:
+    radial-gradient(circle at 15% 10%, rgba(20, 184, 166, 0.14), transparent 40%),
+    radial-gradient(circle at 85% 15%, rgba(19, 78, 74, 0.14), transparent 45%),
+    var(--bg);
+}
+header {
+  background: linear-gradient(135deg, #0f172a 0%, #115e59 52%, #0f766e 100%);
+  color: #fff9eb;
+  padding: 25px 18px;
+  border-radius: 0 0 26px 26px;
+  border-bottom: 1px solid rgba(94, 234, 212, 0.35);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.22);
+}
+.panel, .welcome, .card, .stat, .greeting-toast-card, .online-panel-box, .floating-bot-panel, .modal-card {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+}
+.card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(20, 184, 166, 0.55);
+  box-shadow: 0 14px 32px var(--gold-glow), var(--shadow);
+}
+button {
+  background: linear-gradient(135deg, #0d9488, #0f766e);
+  color: #fffdf7;
+  border: 1px solid rgba(255, 236, 185, 0.35);
+  box-shadow: 0 4px 14px rgba(15, 118, 110, 0.24);
+}
+button:hover:not(:disabled) {
+  background: linear-gradient(135deg, #14b8a6, #0d9488);
+}
+.floating-bot-btn {
+  background: linear-gradient(135deg, #134e4a, #0f766e);
+  border: 1.5px solid rgba(245, 215, 146, 0.55);
+}
+.zekr-toast.motivation {
+  background: linear-gradient(135deg, #0f172a, #0f766e);
+  border-color: #f3d288;
+}
+.badge {
+  border: 1px solid rgba(15, 118, 110, 0.22);
 }
 
 /* شريط رسالة إدارة المنصة */
@@ -156,10 +212,10 @@ body.dark .honor-banner-close {
   height: 54px;
   padding: 0 18px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #1d4ed8, #2563eb);
-  color: #ffffff;
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.42), 0 4px 12px rgba(15, 23, 42, 0.24);
+  background: linear-gradient(135deg, #0b3b38 0%, #0f766e 60%, #14b8a6 100%);
+  color: #fffdf7;
+  border: 2px solid #d4a84b;
+  box-shadow: 0 12px 28px rgba(15, 118, 110, 0.38), 0 4px 12px rgba(15, 23, 42, 0.22);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -170,15 +226,16 @@ body.dark .honor-banner-close {
 }
 .floating-bot-btn:hover {
   transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 16px 34px rgba(37, 99, 235, 0.5), 0 6px 16px rgba(15, 23, 42, 0.3);
+  box-shadow: 0 16px 34px rgba(20, 184, 166, 0.45), 0 6px 16px rgba(15, 23, 42, 0.28);
 }
 .floating-bot-panel {
   width: min(370px, calc(100vw - 32px));
   background: var(--surface);
-  border: 1.5px solid #bfdbfe;
+  border: 1.5px solid rgba(20, 184, 166, 0.45);
+  border-top: 3px solid #d4a84b;
   border-radius: 20px;
   padding: 15px;
-  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.28), 0 6px 18px rgba(37, 99, 235, 0.16);
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.22), 0 6px 18px rgba(15, 118, 110, 0.18);
   transition: width .2s ease, padding .2s ease;
 }
 .floating-bot-panel.expanded {
@@ -186,8 +243,9 @@ body.dark .honor-banner-close {
   padding: 18px;
 }
 body.dark .floating-bot-panel {
-  border-color: #2563eb;
-  box-shadow: 0 22px 52px rgba(0, 0, 0, 0.7), 0 0 22px rgba(59, 130, 246, 0.22);
+  border-color: rgba(45, 212, 191, 0.45);
+  border-top: 3px solid #d4a84b;
+  box-shadow: 0 22px 52px rgba(0, 0, 0, 0.7), 0 0 22px rgba(20, 184, 166, 0.22);
 }
 .assistant-header {
   display: flex;
@@ -231,10 +289,10 @@ body.dark .floating-bot-panel {
   font-weight: 700;
   background: var(--primary-soft);
   color: var(--primary-text);
-  border: 1px solid #bfdbfe;
+  border: 1px solid rgba(20, 184, 166, 0.4);
 }
 body.dark .assistant-chip-btn {
-  border-color: #1e3a8a;
+  border-color: rgba(45, 212, 191, 0.35);
 }
 .assistant-chip-btn:hover:not(:disabled) {
   background: var(--primary);
@@ -272,7 +330,7 @@ body.dark .assistant-chip-btn {
 }
 .bot-msg.user {
   background: var(--primary-soft);
-  border-color: #93c5fd;
+  border-color: rgba(20, 184, 166, 0.45);
   align-self: flex-start;
   max-width: 92%;
 }
@@ -297,11 +355,12 @@ body.dark .assistant-chip-btn {
 }
 
 header {
-  background: linear-gradient(135deg,#123b80,#2563eb);
-  color: white;
+  background: linear-gradient(135deg, #0b3b38 0%, #0f766e 52%, #14b8a6 100%);
+  color: #fffdf7;
   padding: 25px 18px;
-  border-radius: 0 0 25px 25px;
-  box-shadow: 0 5px 18px #0002;
+  border-radius: 0 0 26px 26px;
+  border-bottom: 3px solid #d4a84b;
+  box-shadow: 0 10px 30px rgba(11, 59, 56, 0.25);
 }
 
 .header-content {
@@ -424,16 +483,18 @@ header p {
   max-width: 660px;
   margin: 24px auto;
   background: var(--surface);
-  border: 1.5px solid #bfdbfe;
+  border: 1.5px solid rgba(20, 184, 166, 0.45);
+  border-top: 3px solid #d4a84b;
   border-radius: 22px;
   padding: 28px 24px;
   text-align: right;
-  box-shadow: 0 18px 45px rgba(37, 99, 235, 0.22), 0 6px 18px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 18px 45px rgba(15, 118, 110, 0.18), 0 6px 18px rgba(15, 23, 42, 0.10);
 }
 
 body.dark .greeting-toast-card {
-  border-color: #2563eb;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), 0 0 24px rgba(59, 130, 246, 0.2);
+  border-color: rgba(45, 212, 191, 0.45);
+  border-top: 3px solid #d4a84b;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), 0 0 24px rgba(20, 184, 166, 0.2);
 }
 
 .greeting-top-row {
@@ -510,9 +571,9 @@ body.dark .greeting-toast-card {
 }
 
 .zekr-toast.motivation {
-  background: linear-gradient(135deg, #1e3a8a, #2563eb);
-  border-color: #93c5fd;
-  box-shadow: 0 14px 35px rgba(37, 99, 235, 0.35), 0 4px 12px rgba(0, 0, 0, 0.25);
+  background: linear-gradient(135deg, #0b3b38 0%, #0f766e 60%, #14b8a6 100%);
+  border-color: #d4a84b;
+  box-shadow: 0 14px 35px rgba(15, 118, 110, 0.35), 0 4px 12px rgba(0, 0, 0, 0.25);
 }
 
 .zekr-toast.show {
@@ -561,7 +622,7 @@ body.dark .greeting-toast-card {
 }
 
 .collapsible-header:hover {
-  background: rgba(37, 99, 235, 0.06);
+  background: rgba(20, 184, 166, 0.08);
 }
 
 .collapsible-header > h3 {
@@ -862,7 +923,7 @@ body.dark .badge-live {
 }
 
 .recap-box {
-  border: 1.5px solid #93c5fd;
+  border: 1.5px solid rgba(20, 184, 166, 0.4);
   background: var(--primary-soft);
   border-radius: 16px;
   padding: 16px;
@@ -1037,7 +1098,7 @@ body.dark .q-dot.answered {
   align-items: center;
   gap: 10px;
   padding: 12px 14px;
-  border: 1.5px solid #dbeafe;
+  border: 1.5px solid rgba(15, 118, 110, 0.18);
   border-radius: 12px;
   cursor: pointer;
   font-size: 14px;
@@ -1050,7 +1111,7 @@ body.dark .option-label {
 
 .option-label:hover {
   background: var(--surface-alt);
-  border-color: #93c5fd;
+  border-color: rgba(20, 184, 166, 0.55);
 }
 
 .option-label.selected {
@@ -1142,7 +1203,7 @@ select {
 }
 
 .upload-box {
-  border: 2px dashed #93c5fd;
+  border: 2px dashed rgba(20, 184, 166, 0.5);
   background: var(--surface-alt);
   border-radius: 14px;
   padding: 18px;
@@ -1152,7 +1213,7 @@ select {
 
 .status-box {
   background: var(--primary-soft);
-  border: 1px solid #bfdbfe;
+  border: 1px solid rgba(20, 184, 166, 0.35);
   color: var(--heading);
   padding: 10px 14px;
   border-radius: 10px;
@@ -1452,7 +1513,7 @@ footer {
   background: var(--primary);
   color: #ffffff;
   border-color: var(--primary);
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.28);
 }
 .grading-stats-grid {
   display: grid;
@@ -1552,7 +1613,7 @@ footer {
 
 <footer>
   جرب حظك قبل الامتحان 🙂<br>
-  بالتوفيق والنجاح دائماً
+  بالتوفيق والنجاح دائماً • نسخة زمردية حديثة
 </footer>
 
 <script type="module">
@@ -2760,21 +2821,25 @@ function renderExamEntryStatsPanel(subjects) {
   });
   return `
     <div class="draft-card">
-      <div style="font-weight:800; color:var(--heading); margin-bottom:12px;">📊 إحصائيات دخول الامتحانات (للمدير فقط)</div>
-      <div class="grading-stats-grid">
-        <div class="grading-stat-card"><div class="k">مستخدمون فريدون دخلوا امتحانًا</div><div class="v">${totalUnique}</div></div>
-        <div class="grading-stat-card"><div class="k">إجمالي دخول المستخدمين للامتحانات</div><div class="v">${totalEntries}</div></div>
-        <div class="grading-stat-card"><div class="k">امتحانات تم دخولها</div><div class="v">${exams.filter(x => (x.users || []).length).length}</div></div>
-      </div>
-      <div style="margin-top:14px;">
-        ${rows.length ? rows.map(item => `
-          <div class="slot-row">
-            <div><strong>${escapeHTML(item.subjectTitle)}</strong><div style="font-size:12px;color:var(--muted);">${escapeHTML(item.examTitle)}</div></div>
-            <span class="badge">${item.count} مستخدم</span>
+      ${renderCollapseHeader(`📊 إحصائيات دخول الامتحانات (للمدير فقط) • ${totalUnique} مستخدم فريد`, state.collapseExamEntryStats, "collapseExamEntryStats")}
+      ${!state.collapseExamEntryStats ? `
+        <div style="margin-top:12px;">
+          <div class="grading-stats-grid">
+            <div class="grading-stat-card"><div class="k">مستخدمون فريدون دخلوا امتحانًا</div><div class="v">${totalUnique}</div></div>
+            <div class="grading-stat-card"><div class="k">إجمالي دخول المستخدمين للامتحانات</div><div class="v">${totalEntries}</div></div>
+            <div class="grading-stat-card"><div class="k">امتحانات تم دخولها</div><div class="v">${exams.filter(x => (x.users || []).length).length}</div></div>
           </div>
-        `).join("") : `<div class="empty-msg">لا توجد امتحانات مسجلة حاليًا.</div>`}
-      </div>
-      <div style="font-size:11.5px;color:var(--muted);line-height:1.7;margin-top:8px;">يُحسب كل جهاز مرة واحدة لكل امتحان، حتى لو أعاد المستخدم دخول الامتحان. ويلزم اتصال الإنترنت لتسجيل الإحصائية.</div>
+          <div style="margin-top:14px;">
+            ${rows.length ? rows.map(item => `
+              <div class="slot-row">
+                <div><strong>${escapeHTML(item.subjectTitle)}</strong><div style="font-size:12px;color:var(--muted);">${escapeHTML(item.examTitle)}</div></div>
+                <span class="badge">${item.count} مستخدم</span>
+              </div>
+            `).join("") : `<div class="empty-msg">لا توجد امتحانات مسجلة حاليًا.</div>`}
+          </div>
+          <div style="font-size:11.5px;color:var(--muted);line-height:1.7;margin-top:8px;">يُحسب كل جهاز مرة واحدة لكل امتحان، حتى لو أعاد المستخدم دخول الامتحان. ويلزم اتصال الإنترنت لتسجيل الإحصائية.</div>
+        </div>
+      ` : ""}
     </div>
   `;
 }
@@ -3345,13 +3410,15 @@ async function recordVisitorEntry(name) {
   const cleanName = String(name || "").trim();
   if (!cleanName) return;
 
+  const nowTs = Date.now();
   const entry = {
-    id: "vis_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+    id: "vis_" + nowTs + "_" + Math.random().toString(36).slice(2, 6),
     name: cleanName,
     normalizedName: normalizeName(cleanName),
     isOwner: isAdmin(),
     deviceId: getDeviceId(),
-    enteredAt: new Date().toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" })
+    enteredAtTs: nowTs,
+    enteredAt: new Date(nowTs).toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" })
   };
 
   const next = JSON.parse(JSON.stringify(catalogData));
@@ -3808,6 +3875,7 @@ let state = {
   collapseAddSubj: true,
   collapseAddExam: false,
   collapseBackup: true,
+  collapseExamEntryStats: true,
   importTargetSubject: "",
   importTargetExam: "",
   importTab: "json",
@@ -8097,21 +8165,78 @@ function renderManagePage() {
 
       ${renderExamEntryStatsPanel(subjects)}
 
-      <!-- 7. سجل الداخلين وصندوق الاقتراحات -->
-      <div class="draft-card">
-        ${renderCollapseHeader(`👥 سجل الداخلين للمنصة (${visitors.length})`, state.collapseVisitors, "collapseVisitors")}
-        ${!state.collapseVisitors ? `
-          <div style="margin-top:12px;">
-            ${visitors.length ? `<button type="button" class="btn-danger-outline" style="width:auto; padding:6px 12px; font-size:12px; margin-bottom:10px;" onclick="clearVisitorLogs()">مسح سجل الداخلين</button>` : ""}
-            ${visitors.length === 0 ? `<div class="empty-msg">لا يوجد سجل دخول بعد.</div>` : visitors.slice(0, 60).map(v => `
-              <div class="slot-row">
-                <div><strong>${escapeHTML(v.name)}</strong> ${v.isOwner ? '<span class="badge badge-live">المالك</span>' : ""}</div>
-                <span style="font-size:12px; color:var(--muted);">${escapeHTML(v.enteredAt || "")}</span>
+      <!-- 7. سجل الداخلين (آخر 24 ساعة) + إحصاء الداخلين للامتحانات + الاقتراحات -->
+      ${(() => {
+        const cutoff24h = Date.now() - 24 * 60 * 60 * 1000;
+        const map24h = new Map();
+        const addTo24h = (devId, name, ts, isOwner, label) => {
+          const clean = String(name || "").trim();
+          if (!clean) return;
+          const k = devId || normalizeName(clean);
+          const prev = map24h.get(k);
+          if (!prev || ts > prev.ts) {
+            map24h.set(k, {
+              name: clean,
+              ts,
+              isOwner: !!isOwner,
+              label: label || new Date(ts).toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" })
+            });
+          }
+        };
+        (visitors || []).forEach(v => {
+          const ts = Number(v.enteredAtTs || 0) || Date.parse(v.enteredAt || "") || 0;
+          if (ts >= cutoff24h) addTo24h(v.deviceId, v.name, ts, v.isOwner, v.enteredAt);
+        });
+        (onlineUsersList || []).forEach(u => {
+          const ts = Number(u.lastSeen || 0);
+          if (ts >= cutoff24h) addTo24h(u.deviceId, u.name, ts, u.isOwner);
+        });
+        const list24h = Array.from(map24h.values()).sort((a, b) => b.ts - a.ts);
+
+        const examUserMap = new Map();
+        Object.values(examEntryStats.exams || {}).forEach(exObj => {
+          const seenInExam = new Set();
+          (exObj.users || []).forEach(u => {
+            const k = u.deviceId || normalizeName(u.name || "");
+            if (!k || seenInExam.has(k)) return;
+            seenInExam.add(k);
+            const cur = examUserMap.get(k) || { name: u.name || "طالب", examsCount: 0, lastAt: u.enteredAt || "" };
+            cur.examsCount += 1;
+            if (u.name) cur.name = u.name;
+            examUserMap.set(k, cur);
+          });
+        });
+        const activeExamUsers = Array.from(examUserMap.values()).sort((a, b) => b.examsCount - a.examsCount);
+
+        return `
+          <div class="draft-card">
+            ${renderCollapseHeader(`👥 سجل الداخلين آخر 24 ساعة (${list24h.length}) • نشطو الامتحانات (${activeExamUsers.length})`, state.collapseVisitors, "collapseVisitors")}
+            ${!state.collapseVisitors ? `
+              <div style="margin-top:12px;">
+                <div class="grading-stats-grid" style="margin-bottom:12px;">
+                  <div class="grading-stat-card"><div class="k">دخلوا / فتحوا المنصة (24 ساعة)</div><div class="v">${list24h.length}</div></div>
+                  <div class="grading-stat-card"><div class="k">مستخدمون فريدون دخلوا امتحانات</div><div class="v">${activeExamUsers.length}</div></div>
+                </div>
+                ${visitors.length ? `<button type="button" class="btn-danger-outline" style="width:auto; padding:6px 12px; font-size:12px; margin-bottom:10px;" onclick="clearVisitorLogs()">مسح سجل الداخلين</button>` : ""}
+                <div style="font-weight:800; color:var(--sub-heading); margin-bottom:6px; font-size:13.5px;">الداخلون خلال آخر 24 ساعة:</div>
+                ${list24h.length === 0 ? `<div class="empty-msg">لا يوجد داخلون مسجلون خلال آخر 24 ساعة.</div>` : list24h.slice(0, 80).map(v => `
+                  <div class="slot-row">
+                    <div><strong>${escapeHTML(v.name)}</strong> ${v.isOwner ? '<span class="badge badge-live">المالك</span>' : ""}</div>
+                    <span style="font-size:12px; color:var(--muted);">${escapeHTML(v.label || "")}</span>
+                  </div>
+                `).join("")}
+                <div style="font-weight:800; color:var(--sub-heading); margin:14px 0 6px; font-size:13.5px;">الطلاب النشطون في الامتحانات (عدد فريد + عدد الامتحانات):</div>
+                ${activeExamUsers.length === 0 ? `<div class="empty-msg">لا يوجد طلاب دخلوا امتحانات بعد.</div>` : activeExamUsers.map(u => `
+                  <div class="slot-row">
+                    <div><strong>${escapeHTML(u.name)}</strong></div>
+                    <span class="badge badge-live">دخل ${u.examsCount} امتحان</span>
+                  </div>
+                `).join("")}
               </div>
-            `).join("")}
+            ` : ""}
           </div>
-        ` : ""}
-      </div>
+        `;
+      })()}
 
       <div class="draft-card">
         ${renderCollapseHeader(`💡 صندوق الاقتراحات (${suggestions.length})`, state.collapseSuggestions, "collapseSuggestions")}
@@ -8554,6 +8679,18 @@ Object.assign(window, {
   honorDurationSelections
 });
 
+function recordReturningVisitIfNeeded() {
+  const name = getUserName();
+  if (!name) return;
+  const key = "try_luck_last_visit_log_v1";
+  let lastTs = 0;
+  try { lastTs = Number(localStorage.getItem(key) || 0); } catch {}
+  if (Date.now() - lastTs > 6 * 60 * 60 * 1000) {
+    try { localStorage.setItem(key, String(Date.now())); } catch {}
+    recordVisitorEntry(name);
+  }
+}
+
 onAuthStateChanged(auth, (user) => {
   currentAuthUser = user || null;
   authReady = true;
@@ -8562,6 +8699,7 @@ onAuthStateChanged(auth, (user) => {
   ensureExamEntryStatsListener();
   if (getUserName()) {
     sendOnlineHeartbeat();
+    recordReturningVisitIfNeeded();
   }
   if (state.view !== "greeting") {
     render();
