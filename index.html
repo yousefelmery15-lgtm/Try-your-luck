@@ -14,113 +14,8 @@
 
 <style>
 
-/* === نظام السيمات والألوان المتعددة === */
-:root,
-body[data-theme="melbet"] {
-  --bg: #08090a;
-  --surface: rgba(18, 20, 24, 0.92);
-  --surface-alt: rgba(26, 29, 35, 0.88);
-  --text: #e5e7eb;
-  --text-strong: #ffffff;
-  --muted: #9ca3af;
-  --border: rgba(255, 194, 0, 0.25);
-  --gold-glow: rgba(255, 194, 0, 0.16);
-  --primary: #ffc200;
-  --primary-hover: #ffd13b;
-  --primary-soft: rgba(255, 194, 0, 0.14);
-  --primary-text: #ffc200;
-  --on-primary: #0a0a0a;
-  --heading: #ffc200;
-  --sub-heading: #ffffff;
-  --header-bg: linear-gradient(135deg, #000000 0%, #141414 55%, #1e1906 100%);
-  --header-text: #ffffff;
-  --header-border: rgba(255, 194, 0, 0.65);
-  --btn-bg: linear-gradient(135deg, #ffc200 0%, #f59e0b 100%);
-  --btn-hover: linear-gradient(135deg, #ffd13b 0%, #fbbf24 100%);
-  --btn-text: #0a0a0a;
-  --grid-line: rgba(255, 255, 255, 0.03);
-  --shadow: 0 14px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 194, 0, 0.08);
-}
-
-body[data-theme="melbet-light"] {
-  --bg: #f8f9fa;
-  --surface: rgba(255, 255, 255, 0.94);
-  --surface-alt: rgba(244, 245, 247, 0.9);
-  --text: #1f2937;
-  --text-strong: #0a0a0a;
-  --muted: #4b5563;
-  --border: rgba(217, 155, 0, 0.28);
-  --gold-glow: rgba(245, 158, 11, 0.16);
-  --primary: #d99b00;
-  --primary-hover: #b45309;
-  --primary-soft: #fef3c7;
-  --primary-text: #92400e;
-  --on-primary: #ffffff;
-  --heading: #0a0a0a;
-  --sub-heading: #1f2937;
-  --header-bg: linear-gradient(135deg, #0a0a0a 0%, #1c1917 60%, #422006 100%);
-  --header-text: #ffffff;
-  --header-border: #ffc200;
-  --btn-bg: linear-gradient(135deg, #ffc200 0%, #f59e0b 100%);
-  --btn-hover: linear-gradient(135deg, #ffd13b 0%, #fbbf24 100%);
-  --btn-text: #0a0a0a;
-  --grid-line: rgba(0, 0, 0, 0.03);
-  --shadow: 0 10px 30px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-}
-
-body[data-theme="emerald-light"] {
-  --bg: #f1f5f9;
-  --surface: rgba(255, 255, 255, 0.88);
-  --surface-alt: rgba(240, 253, 250, 0.76);
-  --text: #1e293b;
-  --text-strong: #0f172a;
-  --muted: #475569;
-  --border: rgba(15, 118, 110, 0.22);
-  --gold-glow: rgba(13, 148, 136, 0.18);
-  --primary: #0f766e;
-  --primary-hover: #115e59;
-  --primary-soft: #ccfbf1;
-  --primary-text: #115e59;
-  --on-primary: #ffffff;
-  --heading: #0f766e;
-  --sub-heading: #134e4a;
-  --header-bg: linear-gradient(135deg, #0f172a 0%, #115e59 52%, #0f766e 100%);
-  --header-text: #fff9eb;
-  --header-border: rgba(94, 234, 212, 0.35);
-  --btn-bg: linear-gradient(135deg, #0d9488, #0f766e);
-  --btn-hover: linear-gradient(135deg, #14b8a6, #0d9488);
-  --btn-text: #fffdf7;
-  --grid-line: rgba(15, 118, 110, 0.03);
-  --shadow: 0 10px 30px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-}
-
-body[data-theme="emerald-dark"] {
-  --bg: #081214;
-  --surface: rgba(14, 29, 33, 0.88);
-  --surface-alt: rgba(20, 41, 46, 0.82);
-  --text: #e2f1f0;
-  --text-strong: #f8fafc;
-  --muted: #94b3b0;
-  --border: rgba(45, 212, 191, 0.22);
-  --gold-glow: rgba(45, 212, 191, 0.14);
-  --primary: #14b8a6;
-  --primary-hover: #2dd4bf;
-  --primary-soft: rgba(20, 184, 166, 0.16);
-  --primary-text: #5eead4;
-  --on-primary: #042f2e;
-  --heading: #5eead4;
-  --sub-heading: #99f6e4;
-  --header-bg: linear-gradient(135deg, #042f2e 0%, #0f766e 55%, #14b8a6 100%);
-  --header-text: #fffdf7;
-  --header-border: rgba(212, 168, 75, 0.6);
-  --btn-bg: linear-gradient(135deg, #0d9488, #0f766e);
-  --btn-hover: linear-gradient(135deg, #14b8a6, #0d9488);
-  --btn-text: #ffffff;
-  --grid-line: rgba(45, 212, 191, 0.03);
-  --shadow: 0 14px 36px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(153, 246, 228, 0.1);
-}
-
-body[data-theme="ocean"] {
+/* === ثيم أزرق ثابت (مع دعم الوضع الليلي والنهاري) === */
+:root {
   --bg: #070d19;
   --surface: rgba(15, 23, 42, 0.9);
   --surface-alt: rgba(30, 41, 59, 0.84);
@@ -146,148 +41,30 @@ body[data-theme="ocean"] {
   --shadow: 0 14px 36px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(125, 211, 252, 0.08);
 }
 
-body[data-theme="purple"] {
-  --bg: #0c0814;
-  --surface: rgba(24, 16, 40, 0.9);
-  --surface-alt: rgba(36, 24, 58, 0.84);
-  --text: #ede9fe;
-  --text-strong: #ffffff;
-  --muted: #a78bfa;
-  --border: rgba(167, 139, 250, 0.25);
-  --gold-glow: rgba(167, 139, 250, 0.16);
-  --primary: #a855f7;
-  --primary-hover: #c084fc;
-  --primary-soft: rgba(168, 85, 247, 0.16);
-  --primary-text: #d8b4fe;
+body:not(.dark) {
+  --bg: #f0f7ff;
+  --surface: rgba(255, 255, 255, 0.94);
+  --surface-alt: rgba(224, 242, 254, 0.75);
+  --text: #0f172a;
+  --text-strong: #082f49;
+  --muted: #475569;
+  --border: rgba(2, 132, 199, 0.24);
+  --gold-glow: rgba(2, 132, 199, 0.14);
+  --primary: #0284c7;
+  --primary-hover: #0369a1;
+  --primary-soft: #e0f2fe;
+  --primary-text: #0369a1;
   --on-primary: #ffffff;
-  --heading: #d8b4fe;
-  --sub-heading: #f5f3ff;
-  --header-bg: linear-gradient(135deg, #090510 0%, #1e1038 55%, #4c1d95 100%);
+  --heading: #0369a1;
+  --sub-heading: #0c4a6e;
+  --header-bg: linear-gradient(135deg, #082f49 0%, #0369a1 55%, #0284c7 100%);
   --header-text: #ffffff;
-  --header-border: rgba(192, 132, 252, 0.5);
-  --btn-bg: linear-gradient(135deg, #7e22ce, #a855f7);
-  --btn-hover: linear-gradient(135deg, #9333ea, #c084fc);
+  --header-border: rgba(125, 211, 252, 0.55);
+  --btn-bg: linear-gradient(135deg, #0284c7, #0369a1);
+  --btn-hover: linear-gradient(135deg, #0369a1, #075985);
   --btn-text: #ffffff;
-  --grid-line: rgba(167, 139, 250, 0.03);
-  --shadow: 0 14px 36px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(216, 180, 254, 0.08);
-}
-
-body[data-theme="crimson"] {
-  --bg: #11080a;
-  --surface: rgba(30, 16, 20, 0.9);
-  --surface-alt: rgba(45, 22, 28, 0.84);
-  --text: #ffe4e6;
-  --text-strong: #ffffff;
-  --muted: #fda4af;
-  --border: rgba(244, 63, 94, 0.25);
-  --gold-glow: rgba(244, 63, 94, 0.16);
-  --primary: #f43f5e;
-  --primary-hover: #fb7185;
-  --primary-soft: rgba(244, 63, 94, 0.15);
-  --primary-text: #fda4af;
-  --on-primary: #ffffff;
-  --heading: #fb7185;
-  --sub-heading: #fff1f2;
-  --header-bg: linear-gradient(135deg, #0a0406 0%, #2b0f17 55%, #881337 100%);
-  --header-text: #ffffff;
-  --header-border: rgba(251, 113, 133, 0.5);
-  --btn-bg: linear-gradient(135deg, #e11d48, #f43f5e);
-  --btn-hover: linear-gradient(135deg, #f43f5e, #fb7185);
-  --btn-text: #ffffff;
-  --grid-line: rgba(244, 63, 94, 0.03);
-  --shadow: 0 14px 36px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(253, 164, 175, 0.08);
-}
-
-body[data-theme="custom"] {
-  --bg: var(--custom-bg, #08090a);
-  --surface: var(--custom-surface, rgba(18, 20, 24, 0.92));
-  --surface-alt: var(--custom-surface-alt, rgba(26, 29, 35, 0.88));
-  --text: var(--custom-text, #e5e7eb);
-  --text-strong: var(--custom-text-strong, #ffffff);
-  --muted: var(--custom-muted, #9ca3af);
-  --border: var(--custom-border, rgba(255, 194, 0, 0.3));
-  --gold-glow: var(--custom-glow, rgba(255, 194, 0, 0.18));
-  --primary: var(--custom-primary, #ffc200);
-  --primary-hover: var(--custom-primary, #ffd13b);
-  --primary-soft: var(--custom-primary-soft, rgba(255, 194, 0, 0.15));
-  --primary-text: var(--custom-primary, #ffc200);
-  --on-primary: var(--custom-on-primary, #0a0a0a);
-  --heading: var(--custom-primary, #ffc200);
-  --sub-heading: var(--custom-text-strong, #ffffff);
-  --header-bg: var(--custom-header-bg, linear-gradient(135deg, #000000 0%, #161616 100%));
-  --header-text: #ffffff;
-  --header-border: var(--custom-primary, #ffc200);
-  --btn-bg: var(--custom-primary, #ffc200);
-  --btn-hover: var(--custom-primary, #ffd13b);
-  --btn-text: var(--custom-on-primary, #0a0a0a);
-  --grid-line: rgba(255, 255, 255, 0.03);
-  --shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
-}
-
-/* نافذة اختيار السيمات والألوان */
-.theme-picker-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 10px;
-  margin-bottom: 16px;
-}
-.theme-swatch-card {
-  border: 2px solid var(--border);
-  border-radius: 14px;
-  padding: 10px;
-  background: var(--surface-alt);
-  color: var(--text-strong);
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: center;
-  text-align: center;
-  transition: transform .15s, border-color .15s;
-}
-.theme-swatch-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--primary);
-}
-.theme-swatch-card.active {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-soft);
-}
-.theme-swatch-dots {
-  display: flex;
-  gap: 5px;
-  justify-content: center;
-}
-.theme-swatch-dot {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(255,255,255,0.28);
-}
-.theme-custom-box {
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 14px;
-  margin-top: 10px;
-}
-.theme-custom-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
-  font-size: 13px;
-  font-weight: 700;
-}
-.theme-custom-row input[type="color"] {
-  width: 52px;
-  height: 36px;
-  padding: 2px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: transparent;
-  cursor: pointer;
+  --grid-line: rgba(2, 132, 199, 0.04);
+  --shadow: 0 10px 30px rgba(2, 132, 199, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 * {
@@ -1799,7 +1576,6 @@ footer {
       <span class="sync-pill" id="syncStatus">سحابي</span>
       <span class="admin-tag" id="adminBadge" style="display:none;">وضع الإدارة (يوسف)</span>
       <button type="button" class="home-btn" id="darkModeBtn" onclick="toggleDarkMode()">☀️ الوضع النهاري</button>
-      <button type="button" class="home-btn" id="adminThemeBtn" style="display:none;" onclick="openThemeModal()">🎨 الألوان والثيم</button>
       <button type="button" class="home-btn" id="adminAuthBtn" onclick="openAdminAuthView()">دخول الإدارة</button>
       <button type="button" class="home-btn" onclick="openNameScreen()">تغيير الاسم</button>
       <button type="button" class="home-btn" id="homeBtn" style="display:none;" onclick="showHome()">الرئيسية</button>
@@ -1851,107 +1627,11 @@ footer {
 </div>
 
 
-<div id="themeModalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="themeModalTitle" onclick="if(event.target===this) closeThemeModal();">
-  <div class="modal-card" style="max-width:540px; max-height:90vh; overflow-y:auto;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-      <div id="themeModalTitle" class="modal-title" style="margin:0;">🎨 اختيار الثيم وتخصيص الألوان</div>
-      <button type="button" class="btn-secondary" style="width:auto; padding:6px 12px; font-size:12px;" onclick="closeThemeModal()">إغلاق</button>
-    </div>
-
-    <div style="font-size:13px; color:var(--muted); margin-bottom:12px;">
-      اختر أي ثيم جاهز للتطبيق الفوري، أو شكّل ألوانك بنفسك من الأسفل (تُحفظ تلقائياً على جهازك):
-    </div>
-
-    <div class="theme-picker-grid" id="themeSwatchesGrid">
-      <button type="button" class="theme-swatch-card" data-theme-option="melbet" onclick="selectTheme('melbet')">
-        <div class="theme-swatch-dots">
-          <span class="theme-swatch-dot" style="background:#08090a;"></span>
-          <span class="theme-swatch-dot" style="background:#ffc200;"></span>
-          <span class="theme-swatch-dot" style="background:#ffffff;"></span>
-        </div>
-        <strong style="font-size:13px;">أسود وذهبي</strong>
-      </button>
-
-      <button type="button" class="theme-swatch-card" data-theme-option="melbet-light" onclick="selectTheme('melbet-light')">
-        <div class="theme-swatch-dots">
-          <span class="theme-swatch-dot" style="background:#f8f9fa;"></span>
-          <span class="theme-swatch-dot" style="background:#ffc200;"></span>
-          <span class="theme-swatch-dot" style="background:#0a0a0a;"></span>
-        </div>
-        <strong style="font-size:13px;">أبيض وذهبي</strong>
-      </button>
-
-      <button type="button" class="theme-swatch-card" data-theme-option="emerald-dark" onclick="selectTheme('emerald-dark')">
-        <div class="theme-swatch-dots">
-          <span class="theme-swatch-dot" style="background:#081214;"></span>
-          <span class="theme-swatch-dot" style="background:#14b8a6;"></span>
-          <span class="theme-swatch-dot" style="background:#e2f1f0;"></span>
-        </div>
-        <strong style="font-size:13px;">زمردي داكن</strong>
-      </button>
-
-      <button type="button" class="theme-swatch-card" data-theme-option="emerald-light" onclick="selectTheme('emerald-light')">
-        <div class="theme-swatch-dots">
-          <span class="theme-swatch-dot" style="background:#f1f5f9;"></span>
-          <span class="theme-swatch-dot" style="background:#0f766e;"></span>
-          <span class="theme-swatch-dot" style="background:#0f172a;"></span>
-        </div>
-        <strong style="font-size:13px;">زمردي فاتح</strong>
-      </button>
-
-      <button type="button" class="theme-swatch-card" data-theme-option="ocean" onclick="selectTheme('ocean')">
-        <div class="theme-swatch-dots">
-          <span class="theme-swatch-dot" style="background:#070d19;"></span>
-          <span class="theme-swatch-dot" style="background:#38bdf8;"></span>
-          <span class="theme-swatch-dot" style="background:#ffffff;"></span>
-        </div>
-        <strong style="font-size:13px;">أزرق ليلي</strong>
-      </button>
-
-      <button type="button" class="theme-swatch-card" data-theme-option="purple" onclick="selectTheme('purple')">
-        <div class="theme-swatch-dots">
-          <span class="theme-swatch-dot" style="background:#0c0814;"></span>
-          <span class="theme-swatch-dot" style="background:#a855f7;"></span>
-          <span class="theme-swatch-dot" style="background:#ffffff;"></span>
-        </div>
-        <strong style="font-size:13px;">بنفسجي داكن</strong>
-      </button>
-
-      <button type="button" class="theme-swatch-card" data-theme-option="crimson" onclick="selectTheme('crimson')">
-        <div class="theme-swatch-dots">
-          <span class="theme-swatch-dot" style="background:#11080a;"></span>
-          <span class="theme-swatch-dot" style="background:#f43f5e;"></span>
-          <span class="theme-swatch-dot" style="background:#ffffff;"></span>
-        </div>
-        <strong style="font-size:13px;">أحمر داكن</strong>
-      </button>
-    </div>
-
-    <div class="theme-custom-box">
-      <div style="font-weight:800; color:var(--heading); margin-bottom:10px; font-size:14px;">🖌️ أو شكّل ألوانك بنفسك:</div>
-      <div class="theme-custom-row">
-        <label for="customPrimaryPicker">اللون الأساسي (الأزرار والعناوين)</label>
-        <input type="color" id="customPrimaryPicker" value="#ffc200" oninput="previewCustomTheme()">
-      </div>
-      <div class="theme-custom-row">
-        <label for="customBgPicker">لون الخلفية</label>
-        <input type="color" id="customBgPicker" value="#08090a" oninput="previewCustomTheme()">
-      </div>
-      <div class="theme-custom-row">
-        <label for="customTextPicker">لون النص الأساسي</label>
-        <input type="color" id="customTextPicker" value="#ffffff" oninput="previewCustomTheme()">
-      </div>
-      <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
-        <button type="button" style="flex:1;" onclick="applyCustomThemeFromInputs()">تطبيق وحفظ الألوان المخصصة</button>
-        <button type="button" class="btn-secondary" style="width:auto;" onclick="selectTheme('melbet')">إعادة الافتراضي</button>
-      </div>
-    </div>
-  </div>
 </div>
 
 <footer>
   جرب حظك قبل الامتحان 🙂<br>
-  بالتوفيق والنجاح دائماً • ثيم أسود وذهبي + مغير ألوان
+  بالتوفيق والنجاح دائماً • ثيم أزرق ثابت
 </footer>
 
 <script type="module">
@@ -3188,7 +2868,7 @@ function defaultCatalogData() {
     adminUid: "",
     announcement: null,
     welcomeMessage: { text: YOUSSEF_WELCOME_BODY, author: YOUSSEF_WELCOME_AUTHOR },
-    platformTheme: { name: "melbet", custom: null },
+    platformTheme: { name: "ocean", custom: null },
     subjectOverrides: {},
     extraSubjects: [],
     extraExams: {},
@@ -3877,108 +3557,17 @@ function escapeHTML(str) {
     .replace(/'/g, "&#39;");
 }
 
-const CUSTOM_THEME_KEY = "try_luck_custom_theme_v1";
-const LIGHT_THEMES = new Set(["melbet-light", "emerald-light"]);
-
-function hexToRgb(hex) {
-  const clean = String(hex || "#000000").replace("#", "");
-  if (clean.length !== 6) return { r: 0, g: 0, b: 0 };
-  return {
-    r: parseInt(clean.slice(0, 2), 16),
-    g: parseInt(clean.slice(2, 4), 16),
-    b: parseInt(clean.slice(4, 6), 16)
-  };
-}
-
-function isColorLight(hex) {
-  const { r, g, b } = hexToRgb(hex);
-  return (r * 299 + g * 587 + b * 114) / 1000 > 155;
-}
-
-function applyCustomColorsObject(colors) {
-  const root = document.documentElement;
-  const p = colors.primary || "#ffc200";
-  const bg = colors.bg || "#08090a";
-  const txt = colors.text || "#ffffff";
-  const pRgb = hexToRgb(p);
-  const bgRgb = hexToRgb(bg);
-  const bgLight = isColorLight(bg);
-  const onPrimary = isColorLight(p) ? "#0a0a0a" : "#ffffff";
-
-  root.style.setProperty("--custom-primary", p);
-  root.style.setProperty("--custom-on-primary", onPrimary);
-  root.style.setProperty("--custom-primary-soft", `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, 0.16)`);
-  root.style.setProperty("--custom-border", `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, 0.32)`);
-  root.style.setProperty("--custom-glow", `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, 0.18)`);
-  root.style.setProperty("--custom-bg", bg);
-  root.style.setProperty("--custom-surface", bgLight ? "rgba(255,255,255,0.92)" : `rgba(${Math.min(255, bgRgb.r + 14)}, ${Math.min(255, bgRgb.g + 14)}, ${Math.min(255, bgRgb.b + 16)}, 0.92)`);
-  root.style.setProperty("--custom-surface-alt", bgLight ? "rgba(241,245,249,0.88)" : `rgba(${Math.min(255, bgRgb.r + 24)}, ${Math.min(255, bgRgb.g + 24)}, ${Math.min(255, bgRgb.b + 28)}, 0.86)`);
-  root.style.setProperty("--custom-text", txt);
-  root.style.setProperty("--custom-text-strong", txt);
-  root.style.setProperty("--custom-muted", bgLight ? "#4b5563" : "#9ca3af");
-  root.style.setProperty("--custom-header-bg", `linear-gradient(135deg, ${bg} 0%, rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, 0.25) 100%)`);
-}
-
-function clearCustomCssVars() {
-  const root = document.documentElement;
-  [
-    "--custom-primary","--custom-on-primary","--custom-primary-soft","--custom-border",
-    "--custom-glow","--custom-bg","--custom-surface","--custom-surface-alt",
-    "--custom-text","--custom-text-strong","--custom-muted","--custom-header-bg"
-  ].forEach(k => root.style.removeProperty(k));
-}
-
 const DARK_MODE_KEY = "try_luck_dark_mode_v1";
-
-function getAdminGlobalTheme() {
-  const cloudTheme = catalogData && catalogData.platformTheme;
-  if (cloudTheme && typeof cloudTheme === "object" && cloudTheme.name) {
-    return {
-      name: String(cloudTheme.name),
-      custom: cloudTheme.custom && typeof cloudTheme.custom === "object" ? cloudTheme.custom : null
-    };
-  }
-  let localTheme = localStorage.getItem(THEME_KEY) || "melbet";
-  if (localTheme === "dark") localTheme = "melbet";
-  if (localTheme === "light") localTheme = "melbet-light";
-  const localCustom = readJsonStorage(CUSTOM_THEME_KEY, null);
-  return { name: localTheme, custom: localCustom };
-}
 
 function isUserDarkModePreferred() {
   const saved = localStorage.getItem(DARK_MODE_KEY);
-  if (saved === "dark") return true;
   if (saved === "light") return false;
-  const gt = getAdminGlobalTheme();
-  return !LIGHT_THEMES.has(gt.name);
+  return true;
 }
 
 function applyTheme() {
-  const globalTheme = getAdminGlobalTheme();
-  let theme = globalTheme.name || "melbet";
-  const userDark = isUserDarkModePreferred();
-
-  if (theme === "melbet" && !userDark) {
-    theme = "melbet-light";
-  } else if (theme === "melbet-light" && userDark) {
-    theme = "melbet";
-  } else if (theme === "emerald-dark" && !userDark) {
-    theme = "emerald-light";
-  } else if (theme === "emerald-light" && userDark) {
-    theme = "emerald-dark";
-  }
-
-  document.body.setAttribute("data-theme", theme);
-
-  let isDark = !LIGHT_THEMES.has(theme);
-  if (theme === "custom") {
-    const savedCustom = globalTheme.custom || readJsonStorage(CUSTOM_THEME_KEY, null) || { primary: "#ffc200", bg: "#08090a", text: "#ffffff" };
-    applyCustomColorsObject(savedCustom);
-    isDark = !isColorLight(savedCustom.bg || "#08090a");
-  } else {
-    clearCustomCssVars();
-  }
-
+  const isDark = isUserDarkModePreferred();
+  document.body.setAttribute("data-theme", "ocean");
   document.body.classList.toggle("dark", isDark);
 
   const darkBtn = document.getElementById("darkModeBtn");
@@ -3988,79 +3577,7 @@ function applyTheme() {
 
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    const bgVal = getComputedStyle(document.body).getPropertyValue("--bg").trim();
-    if (bgVal) metaTheme.setAttribute("content", bgVal);
-  }
-
-  document.querySelectorAll(".theme-swatch-card").forEach(btn => {
-    btn.classList.toggle("active", btn.getAttribute("data-theme-option") === globalTheme.name);
-  });
-}
-
-async function selectTheme(themeName) {
-  if (!isAdmin()) return;
-  localStorage.setItem(THEME_KEY, themeName);
-  const next = JSON.parse(JSON.stringify(catalogData));
-  next.platformTheme = { name: themeName, custom: null };
-  localStorage.setItem(DARK_MODE_KEY, LIGHT_THEMES.has(themeName) ? "light" : "dark");
-  catalogData.platformTheme = next.platformTheme;
-  applyTheme();
-  if (typeof persistCatalog === "function") {
-    await persistCatalog(next);
-  }
-}
-
-function openThemeModal() {
-  if (!isAdmin()) return;
-  const modal = document.getElementById("themeModalBackdrop");
-  const gt = getAdminGlobalTheme();
-  const saved = gt.custom || readJsonStorage(CUSTOM_THEME_KEY, null);
-  if (saved) {
-    const pEl = document.getElementById("customPrimaryPicker");
-    const bEl = document.getElementById("customBgPicker");
-    const tEl = document.getElementById("customTextPicker");
-    if (pEl && saved.primary) pEl.value = saved.primary;
-    if (bEl && saved.bg) bEl.value = saved.bg;
-    if (tEl && saved.text) tEl.value = saved.text;
-  }
-  applyTheme();
-  if (modal) modal.classList.add("show");
-}
-
-function closeThemeModal() {
-  const modal = document.getElementById("themeModalBackdrop");
-  if (modal) modal.classList.remove("show");
-}
-
-function previewCustomTheme() {
-  if (!isAdmin()) return;
-  const colors = {
-    primary: document.getElementById("customPrimaryPicker")?.value || "#ffc200",
-    bg: document.getElementById("customBgPicker")?.value || "#08090a",
-    text: document.getElementById("customTextPicker")?.value || "#ffffff"
-  };
-  document.body.setAttribute("data-theme", "custom");
-  applyCustomColorsObject(colors);
-  document.body.classList.toggle("dark", !isColorLight(colors.bg));
-}
-
-async function applyCustomThemeFromInputs() {
-  if (!isAdmin()) return;
-  const colors = {
-    primary: document.getElementById("customPrimaryPicker")?.value || "#ffc200",
-    bg: document.getElementById("customBgPicker")?.value || "#08090a",
-    text: document.getElementById("customTextPicker")?.value || "#ffffff"
-  };
-  localStorage.setItem(CUSTOM_THEME_KEY, JSON.stringify(colors));
-  localStorage.setItem(THEME_KEY, "custom");
-  localStorage.setItem(DARK_MODE_KEY, isColorLight(colors.bg) ? "light" : "dark");
-  const next = JSON.parse(JSON.stringify(catalogData));
-  next.platformTheme = { name: "custom", custom: colors };
-  catalogData.platformTheme = next.platformTheme;
-  applyTheme();
-  closeThemeModal();
-  if (typeof persistCatalog === "function") {
-    await persistCatalog(next);
+    metaTheme.setAttribute("content", isDark ? "#070d19" : "#f0f7ff");
   }
 }
 
@@ -9101,11 +8618,6 @@ function render() {
 
 Object.assign(window, {
   toggleDarkMode,
-  openThemeModal,
-  closeThemeModal,
-  selectTheme,
-  previewCustomTheme,
-  applyCustomThemeFromInputs,
   openNameScreen,
   submitUserName,
   skipGreeting,
