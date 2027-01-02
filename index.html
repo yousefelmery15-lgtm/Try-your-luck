@@ -3396,15 +3396,24 @@ async function replyToSuggestion(sugId) {
     return;
   }
 
+  const hideEl = document.getElementById(`sugHideAuthor_${sugId}`);
+  const hideAuthor = hideEl ? !!hideEl.checked : false;
+
   const next = JSON.parse(JSON.stringify(catalogData));
   const nowLabel = new Date().toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" });
   next.suggestions = (next.suggestions || []).map(s => {
     if (s.id === sugId) {
+      const prevMsgs = Array.isArray(s.messages) && s.messages.length
+        ? [...s.messages]
+        : (s.reply ? [{ sender: "admin", text: s.reply, at: s.repliedAt || "" }] : []);
+      prevMsgs.push({ sender: "admin", text: replyText, at: nowLabel });
       return {
         ...s,
         reply: replyText,
         replyPublic: isPublic,
-        repliedAt: nowLabel
+        hideAuthor: hideAuthor,
+        repliedAt: nowLabel,
+        messages: prevMsgs
       };
     }
     return s;
@@ -3445,6 +3454,38 @@ async function deleteSuggestionReply(sugId) {
   state.manageMsg = "تم حذف الرد من الاقتراح.";
   render();
 }
+
+async function submitSuggestionFollowup(sugId) {
+  const input = document.getElementById(`followup_${sugId}`);
+  const textVal = input ? input.value.trim() : "";
+  if (!textVal || !sugId) return;
+
+  const nowLabel = new Date().toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" });
+  const next = JSON.parse(JSON.stringify(catalogData));
+  next.suggestions = (next.suggestions || []).map(s => {
+    if (s.id === sugId) {
+      const prevMsgs = Array.isArray(s.messages) && s.messages.length
+        ? [...s.messages]
+        : (s.reply ? [{ sender: "admin", text: s.reply, at: s.repliedAt || "" }] : []);
+      prevMsgs.push({ sender: "user", text: textVal, at: nowLabel });
+      return {
+        ...s,
+        messages: prevMsgs,
+        repliedAt: nowLabel
+      };
+    }
+    return s;
+  });
+
+  catalogData.suggestions = next.suggestions;
+  writeCatalogCache(catalogData);
+  try {
+    await setDoc(suggestionsDocRef, { items: next.suggestions }, { merge: true });
+  } catch {}
+  await persistCatalog(next);
+  render();
+}
+
 
 
 let subjectsCacheKey = "";
@@ -7015,6 +7056,100 @@ function renderHome() {
 
     ${readJsonStorage(EXAM_DRAFT_KEY, null) ? `<div class="status-box" style="margin:12px 0;"><strong>لديك امتحان محفوظ لم يكتمل.</strong><button type="button" class="btn-success" style="width:auto; margin-right:10px; padding:8px 14px;" onclick="resumeSavedExam()">استكمال الامتحان المحفوظ</button></div>` : ""}
 
+    <h2 class="section-title">💡 صندوق الاقتراحات</h2>
+
+    <section class="panel">
+      <p style="color:var(--muted); font-size:13px; margin-bottom:12px; line-height:1.7;">
+        لو عندك أي فكرة أو إضافة لتطوير المنصة أو سؤال تحب نضيفه، ابعتها ليوسف هنا:
+      </p>
+      ${state.suggestionMsg ? `<div class="status-box">${escapeHTML(state.suggestionMsg)}</div>` : ""}
+      <div class="field">
+        <textarea
+          id="suggestionField"
+          placeholder="اكتب اقتراحك أو فكرتك هنا..."
+          oninput="state.suggestionText = this.value; state.suggestionMsg = '';"
+        >${escapeHTML(state.suggestionText)}</textarea>
+      </div>
+      <button type="button" ${state.isSendingSuggestion ? "disabled" : ""} onclick="submitSuggestion()">
+        ${state.isSendingSuggestion ? "جاري الإرسال..." : "إرسال الاقتراح"}
+      </button>
+
+      ${(() => {
+        const myNorm = normalizeName(userName);
+        const repliedList = (catalogData.suggestions || []).filter(s => {
+          if (!s || (!String(s.reply || "").trim() && !(Array.isArray(s.messages) && s.messages.length))) return false;
+          if (s.replyPublic !== false) return true;
+          return myNorm && normalizeName(s.author || "") === myNorm;
+        });
+        if (!repliedList.length) return "";
+        const totalAdminReplies = repliedList.reduce((acc, s) => {
+          const msgCount = Array.isArray(s.messages) ? s.messages.filter(m => m.sender === "admin").length : 0;
+          return acc + (msgCount > 0 ? msgCount : (String(s.reply || "").trim() ? 1 : 0));
+        }, 0);
+        const isOpen = !!state.suggestionsRepliesOpen;
+        return `
+          <div style="margin-top:16px; padding-top:12px; border-top:1px dashed var(--border);">
+            <button
+              type="button"
+              onclick="state.suggestionsRepliesOpen = !state.suggestionsRepliesOpen; render();"
+              style="width:100%; display:flex; justify-content:space-between; align-items:center; background:var(--surface-alt); color:var(--heading); border:1px solid var(--border); border-radius:10px; padding:10px 14px; font-size:14px; font-weight:700; cursor:pointer;"
+            >
+              <span style="display:flex; align-items:center; gap:8px;">
+                💬 ردود الإدارة على الاقتراحات
+                <span class="badge badge-live" style="background:var(--primary); color:#fff; border-radius:999px; padding:2px 8px; font-size:12px;">${totalAdminReplies}</span>
+              </span>
+              <span style="font-size:16px;">${isOpen ? "▲" : "▼"}</span>
+            </button>
+
+            ${isOpen ? `
+              <div style="display:flex; flex-direction:column; gap:10px; margin-top:12px;">
+                ${repliedList.slice(0, 20).map(s => {
+                  const isMine = myNorm && normalizeName(s.author || "") === myNorm;
+                  const hideName = s.hideAuthor === true;
+                  const thread = Array.isArray(s.messages) && s.messages.length
+                    ? s.messages
+                    : [{ sender: "admin", text: s.reply, at: s.repliedAt || s.createdAt || "" }];
+                  return `
+                    <div style="background:var(--surface-alt); border:1px solid var(--border); border-right:4px solid var(--primary); border-radius:12px; padding:12px 14px;">
+                      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                        <strong style="font-size:13px; color:var(--text-strong);">
+                          ${hideName ? "👤 اقتراح" : `👤 ${escapeHTML(s.author || "طالب")}`}
+                          ${isMine ? '<span class="badge badge-live" style="margin-right:4px;">اقتراحك</span>' : ""}
+                          ${s.replyPublic === false ? '<span class="badge badge-draft" style="margin-right:4px;">رد خاص بالاسم</span>' : ""}
+                        </strong>
+                        <span style="font-size:11.5px; color:var(--muted);">${escapeHTML(s.repliedAt || s.createdAt || "")}</span>
+                      </div>
+                      <div style="font-size:12.5px; color:var(--muted); margin-bottom:8px;">«${escapeHTML(s.text)}»</div>
+                      <div style="display:flex; flex-direction:column; gap:6px;">
+                        ${thread.map(m => `
+                          <div class="answer-box" style="margin-top:0; border-right:3px solid ${m.sender === "admin" ? "var(--primary)" : "var(--success, #16a34a)"};">
+                            <strong>${m.sender === "admin" ? "رد الإدارة:" : (hideName ? "رد صاحب الاقتراح:" : `رد ${escapeHTML(s.author || "الطالب")}:`)}</strong>
+                            ${escapeHTML(m.text)}
+                            ${m.at ? `<div style="font-size:10.5px; color:var(--muted); margin-top:3px;">${escapeHTML(m.at)}</div>` : ""}
+                          </div>
+                        `).join("")}
+                      </div>
+                      ${isMine ? `
+                        <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+                          <input
+                            type="text"
+                            id="followup_${escapeHTML(s.id)}"
+                            placeholder="اكتب ردك على رد الإدارة..."
+                            style="flex:1; min-width:180px; padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface); color:var(--text);"
+                          />
+                          <button type="button" style="width:auto; padding:8px 14px; font-size:12.5px;" onclick="submitSuggestionFollowup('${escapeHTML(s.id)}')">إرسال الرد</button>
+                        </div>
+                      ` : ""}
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            ` : ""}
+          </div>
+        `;
+      })()}
+    </section>
+
     <h2 class="section-title">📚 المواد الدراسية (${subjectsCount})</h2>
 
     <section class="vertical-list">
@@ -7137,60 +7272,7 @@ function renderHome() {
       `;
     })()}
 
-    <h2 class="section-title">💡 صندوق الاقتراحات</h2>
-
-    <section class="panel">
-      <p style="color:var(--muted); font-size:13px; margin-bottom:12px; line-height:1.7;">
-        لو عندك أي فكرة أو إضافة لتطوير المنصة أو سؤال تحب نضيفه، ابعتها ليوسف هنا:
-      </p>
-      ${state.suggestionMsg ? `<div class="status-box">${escapeHTML(state.suggestionMsg)}</div>` : ""}
-      <div class="field">
-        <textarea
-          id="suggestionField"
-          placeholder="اكتب اقتراحك أو فكرتك هنا..."
-          oninput="state.suggestionText = this.value; state.suggestionMsg = '';"
-        >${escapeHTML(state.suggestionText)}</textarea>
-      </div>
-      <button type="button" ${state.isSendingSuggestion ? "disabled" : ""} onclick="submitSuggestion()">
-        ${state.isSendingSuggestion ? "جاري الإرسال..." : "إرسال الاقتراح"}
-      </button>
-
-      ${(() => {
-        const myNorm = normalizeName(userName);
-        const repliedList = (catalogData.suggestions || []).filter(s => {
-          if (!s || !String(s.reply || "").trim()) return false;
-          if (s.replyPublic !== false) return true;
-          return myNorm && normalizeName(s.author || "") === myNorm;
-        });
-        if (!repliedList.length) return "";
-        return `
-          <div style="margin-top:18px; padding-top:14px; border-top:1px dashed var(--border);">
-            <h4 style="color:var(--heading); font-size:14.5px; margin-bottom:10px;">💬 ردود الإدارة على الاقتراحات (${repliedList.length})</h4>
-            <div style="display:flex; flex-direction:column; gap:10px;">
-              ${repliedList.slice(0, 20).map(s => {
-                const isMine = myNorm && normalizeName(s.author || "") === myNorm;
-                return `
-                  <div style="background:var(--surface-alt); border:1px solid var(--border); border-right:4px solid var(--primary); border-radius:12px; padding:12px 14px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
-                      <strong style="font-size:13px; color:var(--text-strong);">
-                        👤 ${escapeHTML(s.author || "طالب")}
-                        ${isMine ? '<span class="badge badge-live" style="margin-right:4px;">اقتراحك</span>' : ""}
-                        ${s.replyPublic === false ? '<span class="badge badge-draft" style="margin-right:4px;">رد خاص بالاسم</span>' : ""}
-                      </strong>
-                      <span style="font-size:11.5px; color:var(--muted);">${escapeHTML(s.repliedAt || s.createdAt || "")}</span>
-                    </div>
-                    <div style="font-size:12.5px; color:var(--muted); margin-bottom:6px;">«${escapeHTML(s.text)}»</div>
-                    <div class="answer-box" style="margin-top:6px;">
-                      <strong>رد الإدارة:</strong> ${escapeHTML(s.reply)}
-                    </div>
-                  </div>
-                `;
-              }).join("")}
-            </div>
-          </div>
-        `;
-      })()}
-    </section>
+    
   `;
 }
 
@@ -8490,6 +8572,10 @@ function renderManagePage() {
                       >
                       إظهار الرد للجميع في المنصة (لو ألغيت التحديد يظهر فقط لصاحب الاسم)
                     </label>
+                <label style="display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); margin-top:6px;">
+                  <input type="checkbox" id="sugHideAuthor_${escapeHTML(s.id)}" ${s.hideAuthor ? "checked" : ""} />
+                  إخفاء اسم صاحب الاقتراح عن الطلاب
+                </label>
                     <div style="display:flex; gap:6px;">
                       <button type="button" class="btn-success" style="width:auto; padding:6px 14px; font-size:12px;" onclick="replyToSuggestion('${escapeHTML(s.id)}')">حفظ الرد</button>
                       ${s.reply ? `<button type="button" class="btn-secondary" style="width:auto; padding:6px 10px; font-size:12px;" onclick="deleteSuggestionReply('${escapeHTML(s.id)}')">حذف الرد</button>` : ""}
