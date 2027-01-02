@@ -7065,6 +7065,31 @@ function renderHome() {
   const totalMistakes = getTotalMistakesCount();
 
   return `
+    ${(() => {
+      const wa = getWhatsappGroupConfig();
+      if (!wa.url) return "";
+      return `
+        <section class="panel" style="border:2px solid #22c55e; background:linear-gradient(135deg, rgba(220,252,231,0.72), rgba(255,255,255,0.96)); margin-bottom:16px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+            <div>
+              <h3 style="color:#15803d; margin-bottom:4px; font-size:17px;">💬 جروب الواتساب الرسمي للمنصة</h3>
+              <p style="color:var(--muted); font-size:13.5px; margin:0; line-height:1.7;">
+                ${escapeHTML(wa.label)}
+              </p>
+            </div>
+            <a
+              href="${escapeHTML(wa.url)}"
+              target="_blank"
+              rel="noopener noreferrer"
+              style="display:inline-flex; align-items:center; gap:8px; padding:11px 22px; border-radius:12px; background:linear-gradient(135deg, #16a34a, #15803d); color:#ffffff; font-weight:800; font-size:14px; text-decoration:none; box-shadow:0 6px 18px rgba(22,163,74,0.32);"
+            >
+              <span>انضمام لجروب الواتساب</span>
+              <span>↗</span>
+            </a>
+          </div>
+        </section>
+      `;
+    })()}
     ${renderHonorBanner()}
     <div id="onlineDrawerContainer">${renderOnlineDrawerContent()}</div>
 
@@ -7277,31 +7302,7 @@ function renderHome() {
       </div>
     </section>
 
-    ${(() => {
-      const wa = getWhatsappGroupConfig();
-      if (!wa.url) return "";
-      return `
-        <section class="panel" style="border:1.5px solid #22c55e; background:linear-gradient(135deg, rgba(220,252,231,0.55), rgba(255,255,255,0.92));">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
-            <div>
-              <h3 style="color:#15803d; margin-bottom:4px; font-size:16.5px;">💬 جروب الواتساب الرسمي للمنصة</h3>
-              <p style="color:var(--muted); font-size:13px; margin:0; line-height:1.7;">
-                ${escapeHTML(wa.label)}
-              </p>
-            </div>
-            <a
-              href="${escapeHTML(wa.url)}"
-              target="_blank"
-              rel="noopener noreferrer"
-              style="display:inline-flex; align-items:center; gap:8px; padding:10px 20px; border-radius:12px; background:linear-gradient(135deg, #16a34a, #15803d); color:#ffffff; font-weight:800; font-size:14px; text-decoration:none; box-shadow:0 6px 16px rgba(22,163,74,0.28);"
-            >
-              <span>انضمام لجروب الواتساب</span>
-              <span>↗</span>
-            </a>
-          </div>
-        </section>
-      `;
-    })()}
+
 
     
   `;
@@ -8574,14 +8575,31 @@ function renderManagePage() {
         ${renderCollapseHeader(`💡 صندوق الاقتراحات والردود (${suggestions.length})`, state.collapseSuggestions, "collapseSuggestions")}
         ${!state.collapseSuggestions ? `
           <div style="margin-top:12px;">
-            ${suggestions.length === 0 ? `<div class="empty-msg">لا توجد اقتراحات بعد.</div>` : suggestions.map(s => `
+            ${suggestions.length === 0 ? `<div class="empty-msg">لا توجد اقتراحات بعد.</div>` : suggestions.map(s => {
+              const thread = Array.isArray(s.messages) && s.messages.length
+                ? s.messages
+                : (s.reply ? [{ sender: "admin", text: s.reply, at: s.repliedAt || "" }] : []);
+              const hasUserFollowup = thread.some(m => m && m.sender === "user");
+              return `
               <div class="slot-row" style="flex-direction:column; align-items:stretch;">
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap;">
                   <div style="flex:1;">
                     <strong>${escapeHTML(s.author || "طالب")}</strong>
                     <span style="font-size:12px; color:var(--muted);">• ${escapeHTML(s.createdAt || "")}</span>
                     ${s.reply ? `<span class="badge ${s.replyPublic === false ? "badge-draft" : "badge-live"}" style="margin-right:6px;">${s.replyPublic === false ? "تم الرد (بالاسم فقط)" : "تم الرد (ظاهر للكل)"}</span>` : ""}
+                    ${hasUserFollowup ? `<span class="badge badge-draft" style="margin-right:6px;">💬 يوجد رد متابعة من الطالب</span>` : ""}
                     <div style="margin-top:4px; font-size:13.5px; color:var(--text-strong);">${escapeHTML(s.text)}</div>
+                    ${thread.length ? `
+                      <div style="margin-top:10px; display:flex; flex-direction:column; gap:6px;">
+                        ${thread.map(m => `
+                          <div class="answer-box" style="margin-top:0; border-right:3px solid ${m.sender === "admin" ? "var(--primary)" : "#16a34a"};">
+                            <strong>${m.sender === "admin" ? "رد الإدارة:" : `رد ${escapeHTML(s.author || "الطالب")}:`}</strong>
+                            ${escapeHTML(m.text)}
+                            ${m.at ? `<div style="font-size:10.5px; color:var(--muted); margin-top:3px;">${escapeHTML(m.at)}</div>` : ""}
+                          </div>
+                        `).join("")}
+                      </div>
+                    ` : ""}
                   </div>
                   <button type="button" class="btn-danger-outline" style="width:auto; padding:5px 12px; font-size:12px;" onclick="deleteSuggestion('${escapeHTML(s.id)}')">حذف</button>
                 </div>
@@ -8614,7 +8632,8 @@ function renderManagePage() {
                   </div>
                 </div>
               </div>
-            `).join("")}
+            `;
+            }).join("")}
           </div>
         ` : ""}
       </div>
