@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#08090a">
+<meta name="theme-color" content="#f0f7ff">
 <title>جرب حظك قبل الامتحان 🙂</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1575,7 +1575,7 @@ footer {
       </button>
       <span class="sync-pill" id="syncStatus">سحابي</span>
       <span class="admin-tag" id="adminBadge" style="display:none;">وضع الإدارة (يوسف)</span>
-      <button type="button" class="home-btn" id="darkModeBtn" onclick="toggleDarkMode()">☀️ الوضع النهاري</button>
+      <button type="button" class="home-btn" id="darkModeBtn" onclick="toggleDarkMode()">🌙 الوضع الليلي</button>
       <button type="button" class="home-btn" id="adminAuthBtn" onclick="openAdminAuthView()">دخول الإدارة</button>
       <button type="button" class="home-btn" onclick="openNameScreen()">تغيير الاسم</button>
       <button type="button" class="home-btn" id="homeBtn" style="display:none;" onclick="showHome()">الرئيسية</button>
@@ -2868,6 +2868,7 @@ function defaultCatalogData() {
     adminUid: "",
     announcement: null,
     welcomeMessage: { text: YOUSSEF_WELCOME_BODY, author: YOUSSEF_WELCOME_AUTHOR },
+    whatsappGroup: { url: "", label: "انضم لجروب الواتساب الرسمي للمنصة" },
     platformTheme: { name: "ocean", custom: null },
     subjectOverrides: {},
     extraSubjects: [],
@@ -3352,6 +3353,100 @@ async function removeAnnouncement() {
   render();
 }
 
+function getWhatsappGroupConfig() {
+  const saved = catalogData && catalogData.whatsappGroup;
+  return {
+    url: String(saved?.url || "").trim(),
+    label: String(saved?.label || "انضم لجروب الواتساب الرسمي للمنصة").trim()
+  };
+}
+
+async function saveWhatsappGroupConfig() {
+  if (!isAdmin()) return;
+  const urlInput = document.getElementById("whatsappGroupUrlInput");
+  const labelInput = document.getElementById("whatsappGroupLabelInput");
+  const url = String(urlInput ? urlInput.value : "").trim();
+  const label = String(labelInput ? labelInput.value : "").trim() || "انضم لجروب الواتساب الرسمي للمنصة";
+
+  if (url && !/^https?:\/\//i.test(url)) {
+    state.manageMsg = "من فضلك أدخل رابط صحيح يبدأ بـ https:// (مثل رابط دعوة جروب الواتساب).";
+    render();
+    return;
+  }
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  next.whatsappGroup = { url, label };
+  await persistCatalog(next);
+  state.manageMsg = url
+    ? "تم حفظ رابط جروب الواتساب وسيظهر للجميع على المنصة ✓"
+    : "تم مسح رابط جروب الواتساب وإخفاؤه من المنصة.";
+  render();
+}
+
+async function replyToSuggestion(sugId) {
+  if (!isAdmin() || !sugId) return;
+  const replyEl = document.getElementById(`sugReplyInput_${sugId}`);
+  const visEl = document.getElementById(`sugReplyPublic_${sugId}`);
+  const replyText = String(replyEl ? replyEl.value : "").trim();
+  const isPublic = visEl ? !!visEl.checked : true;
+
+  if (!replyText) {
+    state.manageMsg = "اكتب نص الرد أولاً قبل الحفظ.";
+    render();
+    return;
+  }
+
+  const next = JSON.parse(JSON.stringify(catalogData));
+  const nowLabel = new Date().toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" });
+  next.suggestions = (next.suggestions || []).map(s => {
+    if (s.id === sugId) {
+      return {
+        ...s,
+        reply: replyText,
+        replyPublic: isPublic,
+        repliedAt: nowLabel
+      };
+    }
+    return s;
+  });
+
+  catalogData.suggestions = next.suggestions;
+  writeCatalogCache(catalogData);
+  try {
+    await setDoc(suggestionsDocRef, { items: next.suggestions }, { merge: true });
+  } catch {}
+  await persistCatalog(next);
+
+  state.manageMsg = isPublic
+    ? "تم حفظ الرد وإظهاره للجميع في المنصة (مربوط باسم صاحب الاقتراح) ✓"
+    : "تم حفظ الرد (مربوط باسم صاحب الاقتراح فقط عند دخوله بنفس الاسم) ✓";
+  render();
+}
+
+async function deleteSuggestionReply(sugId) {
+  if (!isAdmin() || !sugId) return;
+  const next = JSON.parse(JSON.stringify(catalogData));
+  next.suggestions = (next.suggestions || []).map(s => {
+    if (s.id === sugId) {
+      const copy = { ...s };
+      delete copy.reply;
+      delete copy.repliedAt;
+      delete copy.replyPublic;
+      return copy;
+    }
+    return s;
+  });
+  catalogData.suggestions = next.suggestions;
+  writeCatalogCache(catalogData);
+  try {
+    await setDoc(suggestionsDocRef, { items: next.suggestions }, { merge: true });
+  } catch {}
+  await persistCatalog(next);
+  state.manageMsg = "تم حذف الرد من الاقتراح.";
+  render();
+}
+
+
 let subjectsCacheKey = "";
 let cachedSubjectsWithSlots = null;
 let cachedSubjectsWithoutSlots = null;
@@ -3389,6 +3484,7 @@ function applyPendingRemoteCatalog() {
 function isCatalogStructurallyDifferent(a, b) {
   const pickPublic = (obj) => ({
     announcement: obj.announcement || null,
+    whatsappGroup: obj.whatsappGroup || null,
     subjectOverrides: obj.subjectOverrides || {},
     extraSubjects: obj.extraSubjects || [],
     extraExams: obj.extraExams || {},
@@ -3557,12 +3653,12 @@ function escapeHTML(str) {
     .replace(/'/g, "&#39;");
 }
 
-const DARK_MODE_KEY = "try_luck_dark_mode_v1";
+const DARK_MODE_KEY = "try_luck_dark_mode_v2";
 
 function isUserDarkModePreferred() {
   const saved = localStorage.getItem(DARK_MODE_KEY);
-  if (saved === "light") return false;
-  return true;
+  if (saved === "dark") return true;
+  return false;
 }
 
 function applyTheme() {
@@ -3901,6 +3997,7 @@ let state = {
   slotsExamId: "",
   manageMsg: "",
   collapseAnnouncement: false,
+  collapseWhatsapp: false,
   collapseWelcomeMessage: true,
   collapseHonorAdmin: false,
   examManageTab: "list",
@@ -7014,6 +7111,32 @@ function renderHome() {
       </div>
     </section>
 
+    ${(() => {
+      const wa = getWhatsappGroupConfig();
+      if (!wa.url) return "";
+      return `
+        <section class="panel" style="border:1.5px solid #22c55e; background:linear-gradient(135deg, rgba(220,252,231,0.55), rgba(255,255,255,0.92));">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+            <div>
+              <h3 style="color:#15803d; margin-bottom:4px; font-size:16.5px;">💬 جروب الواتساب الرسمي للمنصة</h3>
+              <p style="color:var(--muted); font-size:13px; margin:0; line-height:1.7;">
+                ${escapeHTML(wa.label)}
+              </p>
+            </div>
+            <a
+              href="${escapeHTML(wa.url)}"
+              target="_blank"
+              rel="noopener noreferrer"
+              style="display:inline-flex; align-items:center; gap:8px; padding:10px 20px; border-radius:12px; background:linear-gradient(135deg, #16a34a, #15803d); color:#ffffff; font-weight:800; font-size:14px; text-decoration:none; box-shadow:0 6px 16px rgba(22,163,74,0.28);"
+            >
+              <span>انضمام لجروب الواتساب</span>
+              <span>↗</span>
+            </a>
+          </div>
+        </section>
+      `;
+    })()}
+
     <h2 class="section-title">💡 صندوق الاقتراحات</h2>
 
     <section class="panel">
@@ -7031,6 +7154,42 @@ function renderHome() {
       <button type="button" ${state.isSendingSuggestion ? "disabled" : ""} onclick="submitSuggestion()">
         ${state.isSendingSuggestion ? "جاري الإرسال..." : "إرسال الاقتراح"}
       </button>
+
+      ${(() => {
+        const myNorm = normalizeName(userName);
+        const repliedList = (catalogData.suggestions || []).filter(s => {
+          if (!s || !String(s.reply || "").trim()) return false;
+          if (s.replyPublic !== false) return true;
+          return myNorm && normalizeName(s.author || "") === myNorm;
+        });
+        if (!repliedList.length) return "";
+        return `
+          <div style="margin-top:18px; padding-top:14px; border-top:1px dashed var(--border);">
+            <h4 style="color:var(--heading); font-size:14.5px; margin-bottom:10px;">💬 ردود الإدارة على الاقتراحات (${repliedList.length})</h4>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              ${repliedList.slice(0, 20).map(s => {
+                const isMine = myNorm && normalizeName(s.author || "") === myNorm;
+                return `
+                  <div style="background:var(--surface-alt); border:1px solid var(--border); border-right:4px solid var(--primary); border-radius:12px; padding:12px 14px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                      <strong style="font-size:13px; color:var(--text-strong);">
+                        👤 ${escapeHTML(s.author || "طالب")}
+                        ${isMine ? '<span class="badge badge-live" style="margin-right:4px;">اقتراحك</span>' : ""}
+                        ${s.replyPublic === false ? '<span class="badge badge-draft" style="margin-right:4px;">رد خاص بالاسم</span>' : ""}
+                      </strong>
+                      <span style="font-size:11.5px; color:var(--muted);">${escapeHTML(s.repliedAt || s.createdAt || "")}</span>
+                    </div>
+                    <div style="font-size:12.5px; color:var(--muted); margin-bottom:6px;">«${escapeHTML(s.text)}»</div>
+                    <div class="answer-box" style="margin-top:6px;">
+                      <strong>رد الإدارة:</strong> ${escapeHTML(s.reply)}
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        `;
+      })()}
     </section>
   `;
 }
@@ -7843,6 +8002,29 @@ function renderManagePage() {
         ` : ""}
       </div>
 
+      <!-- 1.5 رابط جروب الواتساب الرسمي -->
+      <div class="draft-card" style="border-color:#86efac;">
+        ${renderCollapseHeader(`💬 رابط جروب الواتساب الرسمي ${getWhatsappGroupConfig().url ? '<span class="badge badge-live" style="margin-right:6px;">مفعّل</span>' : ""}`, state.collapseWhatsapp, "collapseWhatsapp")}
+        ${!state.collapseWhatsapp ? `
+          <div style="margin-top:12px;">
+            <div class="form-grid">
+              <div class="field">
+                <label>رابط دعوة جروب الواتساب</label>
+                <input id="whatsappGroupUrlInput" type="url" dir="ltr" placeholder="https://chat.whatsapp.com/..." value="${escapeHTML(getWhatsappGroupConfig().url)}">
+              </div>
+              <div class="field">
+                <label>نص الدعوة الذي يظهر للطلاب</label>
+                <input id="whatsappGroupLabelInput" type="text" placeholder="انضم لجروب الواتساب الرسمي للمنصة" value="${escapeHTML(getWhatsappGroupConfig().label)}">
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-success" style="width:auto; padding:8px 16px;" onclick="saveWhatsappGroupConfig()">حفظ رابط جروب الواتساب</button>
+              ${getWhatsappGroupConfig().url ? `<button type="button" class="btn-danger-outline" style="width:auto; padding:8px 14px;" onclick="document.getElementById('whatsappGroupUrlInput').value=''; saveWhatsappGroupConfig();">إخفاء الرابط</button>` : ""}
+            </div>
+          </div>
+        ` : ""}
+      </div>
+
       <!-- 2. تعديل رسالة الترحيب -->
       <div class="draft-card">
         ${renderCollapseHeader("🎉 تعديل رسالة الترحيب عند دخول المنصة", state.collapseWelcomeMessage, "collapseWelcomeMessage")}
@@ -8276,16 +8458,44 @@ function renderManagePage() {
       })()}
 
       <div class="draft-card">
-        ${renderCollapseHeader(`💡 صندوق الاقتراحات (${suggestions.length})`, state.collapseSuggestions, "collapseSuggestions")}
+        ${renderCollapseHeader(`💡 صندوق الاقتراحات والردود (${suggestions.length})`, state.collapseSuggestions, "collapseSuggestions")}
         ${!state.collapseSuggestions ? `
           <div style="margin-top:12px;">
             ${suggestions.length === 0 ? `<div class="empty-msg">لا توجد اقتراحات بعد.</div>` : suggestions.map(s => `
-              <div class="slot-row">
-                <div style="flex:1;">
-                  <strong>${escapeHTML(s.author || "طالب")}</strong> <span style="font-size:12px; color:var(--muted);">• ${escapeHTML(s.createdAt || "")}</span>
-                  <div style="margin-top:4px; font-size:13.5px;">${escapeHTML(s.text)}</div>
+              <div class="slot-row" style="flex-direction:column; align-items:stretch;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap;">
+                  <div style="flex:1;">
+                    <strong>${escapeHTML(s.author || "طالب")}</strong>
+                    <span style="font-size:12px; color:var(--muted);">• ${escapeHTML(s.createdAt || "")}</span>
+                    ${s.reply ? `<span class="badge ${s.replyPublic === false ? "badge-draft" : "badge-live"}" style="margin-right:6px;">${s.replyPublic === false ? "تم الرد (بالاسم فقط)" : "تم الرد (ظاهر للكل)"}</span>` : ""}
+                    <div style="margin-top:4px; font-size:13.5px; color:var(--text-strong);">${escapeHTML(s.text)}</div>
+                  </div>
+                  <button type="button" class="btn-danger-outline" style="width:auto; padding:5px 12px; font-size:12px;" onclick="deleteSuggestion('${escapeHTML(s.id)}')">حذف</button>
                 </div>
-                <button type="button" class="btn-danger-outline" style="width:auto; padding:5px 12px; font-size:12px;" onclick="deleteSuggestion('${escapeHTML(s.id)}')">حذف</button>
+                <div style="margin-top:10px; padding-top:10px; border-top:1px dashed var(--border);">
+                  <div class="field" style="margin-bottom:8px;">
+                    <input
+                      id="sugReplyInput_${escapeHTML(s.id)}"
+                      type="text"
+                      placeholder="اكتب رد الإدارة على اقتراح ${escapeHTML(s.author || "الطالب")}..."
+                      value="${escapeHTML(s.reply || "")}"
+                    >
+                  </div>
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <label style="display:flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer; color:var(--sub-heading);">
+                      <input
+                        id="sugReplyPublic_${escapeHTML(s.id)}"
+                        type="checkbox"
+                        ${s.replyPublic === false ? "" : "checked"}
+                      >
+                      إظهار الرد للجميع في المنصة (لو ألغيت التحديد يظهر فقط لصاحب الاسم)
+                    </label>
+                    <div style="display:flex; gap:6px;">
+                      <button type="button" class="btn-success" style="width:auto; padding:6px 14px; font-size:12px;" onclick="replyToSuggestion('${escapeHTML(s.id)}')">حفظ الرد</button>
+                      ${s.reply ? `<button type="button" class="btn-secondary" style="width:auto; padding:6px 10px; font-size:12px;" onclick="deleteSuggestionReply('${escapeHTML(s.id)}')">حذف الرد</button>` : ""}
+                    </div>
+                  </div>
+                </div>
               </div>
             `).join("")}
           </div>
@@ -8710,6 +8920,9 @@ Object.assign(window, {
   addManualQuestionFromForm,
   submitSuggestion,
   deleteSuggestion,
+  saveWhatsappGroupConfig,
+  replyToSuggestion,
+  deleteSuggestionReply,
   clearVisitorLogs,
   bindCurrentDeviceAsAdmin,
   copyAdminDirectLink,
