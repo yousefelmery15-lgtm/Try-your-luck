@@ -1972,6 +1972,7 @@ let onlineUsersList = [];
 let onlineDrawerOpen = false;
 let presenceUnsubscribe = null;
 let adminLogsUnsubscribe = null;
+let publicSuggestionsUnsubscribe = null;
 let honorRollUnsubscribe = null;
 let videoViewsUnsubscribe = null;
 const recordedSessionVideoViews = new Set();
@@ -3074,7 +3075,22 @@ function closeOnlineDrawer() {
   render();
 }
 
+function ensurePublicSuggestionsListener() {
+  if (publicSuggestionsUnsubscribe) return;
+  publicSuggestionsUnsubscribe = onSnapshot(suggestionsDocRef, (snap) => {
+    if (!snap.exists()) return;
+    const items = Array.isArray(snap.data()?.items) ? snap.data().items : [];
+    const prevJson = JSON.stringify(catalogData.suggestions || []);
+    const nextJson = JSON.stringify(items);
+    if (prevJson === nextJson) return;
+    catalogData.suggestions = items;
+    writeCatalogCache(catalogData);
+    if (state.view === "home" || state.view === "manage") render();
+  }, () => {});
+}
+
 function ensureAdminPresenceListener() {
+  ensurePublicSuggestionsListener();
   if (!isAdmin()) {
     if (presenceUnsubscribe) {
       presenceUnsubscribe();
@@ -3455,14 +3471,21 @@ async function deleteSuggestionReply(sugId) {
   render();
 }
 
+
+function toggleSuggestionsReplies() {
+  state.suggestionsRepliesOpen = !state.suggestionsRepliesOpen;
+  render();
+}
+window.toggleSuggestionsReplies = toggleSuggestionsReplies;
+window.submitSuggestionFollowup = submitSuggestionFollowup;
+
 async function submitSuggestionFollowup(sugId) {
   const input = document.getElementById(`followup_${sugId}`);
   const textVal = input ? input.value.trim() : "";
   if (!textVal || !sugId) return;
 
   const nowLabel = new Date().toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" });
-  const next = JSON.parse(JSON.stringify(catalogData));
-  next.suggestions = (next.suggestions || []).map(s => {
+  const nextItems = (catalogData.suggestions || []).map(s => {
     if (s.id === sugId) {
       const prevMsgs = Array.isArray(s.messages) && s.messages.length
         ? [...s.messages]
@@ -3477,12 +3500,20 @@ async function submitSuggestionFollowup(sugId) {
     return s;
   });
 
-  catalogData.suggestions = next.suggestions;
+  catalogData.suggestions = nextItems;
   writeCatalogCache(catalogData);
   try {
-    await setDoc(suggestionsDocRef, { items: next.suggestions }, { merge: true });
-  } catch {}
-  await persistCatalog(next);
+    await setDoc(suggestionsDocRef, { items: nextItems }, { merge: true });
+    setSyncBadge("متصل بالسحابة ✓");
+  } catch (err) {
+    console.warn("تعذر حفظ رد المتابعة:", err);
+  }
+  if (isAdmin()) {
+    const next = JSON.parse(JSON.stringify(catalogData));
+    next.suggestions = nextItems;
+    await persistCatalog(next);
+  }
+  if (input) input.value = "";
   render();
 }
 
@@ -7091,7 +7122,7 @@ function renderHome() {
           <div style="margin-top:16px; padding-top:12px; border-top:1px dashed var(--border);">
             <button
               type="button"
-              onclick="state.suggestionsRepliesOpen = !state.suggestionsRepliesOpen; render();"
+              onclick="toggleSuggestionsReplies()"
               style="width:100%; display:flex; justify-content:space-between; align-items:center; background:var(--surface-alt); color:var(--heading); border:1px solid var(--border); border-radius:10px; padding:10px 14px; font-size:14px; font-weight:700; cursor:pointer;"
             >
               <span style="display:flex; align-items:center; gap:8px;">
